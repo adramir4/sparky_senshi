@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sparky Senshi" />
+  <meta name="theme-color" content="#0B0D1F" />
+  <meta name="description" content="Personal offline-first SparkyFitness clone styled in Limitless Senshi Dark Starlight: Nutrition, Workouts, Health, Fasting, Medical, Cycle, Analytics, and AI Coach." />
+
+  <title>Sparky Senshi — Personal Health & Fitness OS</title>
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Subtle Celestial Starfield Backdrop -->
+  <div class="starfield" aria-hidden="true"></div>
+
+  <div class="app-layout">
+    <!-- Desktop Sidebar Navigation (visible >= 900px) -->
+    <aside class="desktop-sidebar" aria-label="Sidebar Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-sigil" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="26" height="26">
+            <circle cx="18" cy="18" r="16" fill="none" stroke="url(#sbGrad)" stroke-width="2" />
+            <path d="M19.5 7 L11.5 19.5 L17.5 19.5 L15.5 29 L24.5 16.5 L18.5 16.5 Z" fill="url(#sbGrad)"/>
+            <defs>
+              <linearGradient id="sbGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#00D4FF"/>
+                <stop offset="55%" stop-color="#8B5CF6"/>
+                <stop offset="100%" stop-color="#FFD166"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-title">Sparky Senshi</span>
+          <span class="brand-subtitle">Starlight Fitness OS</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button type="button" class="side-nav-item active" data-tab="dashboard">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/><path d="M16 5l.8 2.2L19 8l-2.2.8L16 11l-.8-2.2L13 8l2.2-.8L16 5z" fill="currentColor" stroke="none"/></svg>
+          <span>Today HQ</span>
+          <span class="side-badge hidden" id="side-badge-dashboard">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-tab="nutrition">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M7 11c0-3 2-5 5-5s5 2 5 5"/><line x1="12" y1="3" x2="12" y2="6"/></svg>
+          <span>Nutrition</span>
+          <span class="side-badge hidden" id="side-badge-nutrition">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-tab="workouts">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Workouts</span>
+          <span class="side-badge hidden" id="side-badge-workouts">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-tab="health">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>Health Hub</span>
+          <span class="side-badge hidden" id="side-badge-health">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-tab="analytics">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Analytics</span>
+        </button>
+        <button type="button" class="side-nav-item" data-tab="coach">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+          <span>AI Coach</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-status-card" id="sidebar-status-card">
+          <div class="small muted">Local Private Vault</div>
+          <div class="mono small" style="color:var(--mint);margin-top:2px;">100% Offline-First</div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-block btn-sm" id="sidebar-settings-btn">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Settings &amp; Backup
+        </button>
+      </div>
+    </aside>
+
+    <div class="app-shell">
+      <!-- Top Sticky Header -->
+      <header class="app-header">
+        <div class="header-brand">
+          <div class="brand-sigil mobile-only" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="24" height="24">
+              <circle cx="18" cy="18" r="16" fill="none" stroke="url(#hdrGrad)" stroke-width="2" />
+              <path d="M19.5 7 L11.5 19.5 L17.5 19.5 L15.5 29 L24.5 16.5 L18.5 16.5 Z" fill="url(#hdrGrad)"/>
+              <defs>
+                <linearGradient id="hdrGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#00D4FF"/>
+                  <stop offset="55%" stop-color="#8B5CF6"/>
+                  <stop offset="100%" stop-color="#FFD166"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <span class="brand-title" id="header-title">Sparky Senshi</span>
+            <span class="brand-rank" id="header-subtitle">Personal Health &amp; Fitness OS</span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <!-- Global Date Switcher Pill -->
+          <div class="date-switcher" aria-label="Selected date">
+            <button type="button" class="date-nav-btn" id="date-prev-btn" aria-label="Previous day">‹</button>
+            <button type="button" class="date-label-btn" id="date-today-btn" title="Jump to Today">Today</button>
+            <button type="button" class="date-nav-btn" id="date-next-btn" aria-label="Next day">›</button>
+          </div>
+
+          <!-- Quick Add Button -->
+          <button type="button" class="icon-btn accent-btn" id="header-quickadd-btn" aria-label="Quick Log" title="Quick Log">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+
+          <!-- Settings Button -->
+          <button type="button" class="icon-btn" id="header-settings-btn" aria-label="Settings and Backup" title="Settings &amp; Backup">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Live Floating Activity Bar (Rest Timer / Active Workout / Active Fast) -->
+      <div class="live-pill-bar hidden" id="live-pill-bar"></div>
+
+      <!-- Main Views Container -->
+      <main class="app-main" id="app-main" tabindex="-1">
+        <section id="view-dashboard" class="view active" data-view="dashboard" aria-label="Today Dashboard"></section>
+        <section id="view-nutrition" class="view" data-view="nutrition" aria-label="Nutrition and Food Diary"></section>
+        <section id="view-workouts" class="view" data-view="workouts" aria-label="Workouts and Exercise"></section>
+        <section id="view-health" class="view" data-view="health" aria-label="Health, Fasting, Medical and Cycle Hub"></section>
+        <section id="view-analytics" class="view" data-view="analytics" aria-label="Analytics and Trends"></section>
+        <section id="view-coach" class="view" data-view="coach" aria-label="AI Senshi Coach"></section>
+      </main>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav class="bottom-nav" aria-label="Primary Navigation">
+        <button type="button" class="nav-item active" data-tab="dashboard" aria-current="page">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/><path d="M16 5l.8 2.2L19 8l-2.2.8L16 11l-.8-2.2L13 8l2.2-.8L16 5z" fill="currentColor" stroke="none"/></svg>
+            <span class="unread-badge hidden" id="badge-dashboard">0</span>
+          </span>
+          <span class="nav-label">Today</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="nutrition">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M7 11c0-3 2-5 5-5s5 2 5 5"/><line x1="12" y1="3" x2="12" y2="6"/></svg>
+            <span class="unread-badge hidden" id="badge-nutrition">0</span>
+          </span>
+          <span class="nav-label">Fuel</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="workouts">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span class="unread-badge hidden" id="badge-workouts">0</span>
+          </span>
+          <span class="nav-label">Train</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="health">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span class="unread-badge hidden" id="badge-health">0</span>
+          </span>
+          <span class="nav-label">Health</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="analytics">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+          <span class="nav-label">Stats</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="coach">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+          </span>
+          <span class="nav-label">Coach</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Slide-Up / Centered Modal Sheet -->
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-sheet" id="modal-sheet">
+      <div class="modal-grabber" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-title">Modal</h2>
+        <button type="button" class="icon-btn modal-close" id="modal-close-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Ephemeral Sparkle Toast -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Scripts (Zero-build vanilla JS modules) -->
+  <script src="data/catalog.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/modules/dashboard.js"></script>
+  <script src="js/modules/nutrition.js"></script>
+  <script src="js/modules/workouts.js"></script>
+  <script src="js/modules/health.js"></script>
+  <script src="js/modules/analytics.js"></script>
+  <script src="js/modules/coach.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

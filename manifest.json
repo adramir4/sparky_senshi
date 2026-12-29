@@ -1,0 +1,20 @@
+{
+  "name": "Sparky Senshi",
+  "short_name": "SparkySenshi",
+  "description": "Personal offline-first fitness, nutrition, workouts, fasting, medical, cycle, analytics, and AI coach PWA styled in Limitless Senshi Dark Starlight.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0B0D1F",
+  "theme_color": "#0B0D1F",
+  "categories": ["fitness", "health", "lifestyle", "medical"],
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

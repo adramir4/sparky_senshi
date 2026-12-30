@@ -2,13 +2,18 @@
    Sparky Senshi — Offline-First Service Worker
    ========================================================================== */
 
-const CACHE_NAME = 'sparky-senshi-v1.0.0';
+const CACHE_NAME = 'sparky-senshi-v1.1.0';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.json',
   './icons/icon.svg',
+  './assets/coach-sensei.jpg',
+  './assets/boss-slump.jpg',
+  './assets/boss-eclipse.jpg',
+  './assets/boss-chimera.jpg',
+  './assets/inspo-senshi.jpg',
   './data/catalog.js',
   './js/store.js',
   './js/charts.js',

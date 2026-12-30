@@ -1,14 +1,45 @@
 /* ==========================================================================
-   Sparky Senshi — AI Nutrition & Fitness Coach Module
-   Supports Google Gemini, OpenAI, Local Ollama/OpenAI-Compatible APIs
-   + 100% Offline Smart Insights Mode & 1-Click Meal Log Proposal
+   Sparky Senshi — Sensei Coach, Boss Domain & Character Inspiration Module
+   Sub-tabs: Sensei Coach | Boss Domain | Inspo & Reminders
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
   const S = global.SparkyStore;
+  const CAT = global.SPARKY_CATALOG;
+
+  let subTab = 'sensei'; // 'sensei' | 'boss' | 'inspo'
   let sending = false;
+  let lineSeed = 0;
+
+  function setSubTab(t) { subTab = t; }
+
+  function getVoicePack(state) {
+    const id = (state.aiConfig && state.aiConfig.coachTone) || 'velvet';
+    return CAT.SENSEI_VOICES[id] || CAT.SENSEI_VOICES.velvet;
+  }
+
+  function getContextualSenseiLine(state, dateISO, offset = 0) {
+    const v = getVoicePack(state);
+    const { totals } = S.getDayNutrition(dateISO);
+    const t = state.profile.targets;
+    const water = state.waterLogs[dateISO] || 0;
+    const boss = S.getWeeklyBossStatus(dateISO);
+    const todayWks = state.workoutLogs.filter((w) => w.date === dateISO);
+
+    const pool = [...v.general];
+    if (boss.defeated) pool.unshift(v.bossDefeated);
+    else if (boss.hpPct <= 25) pool.unshift(v.bossLowHp);
+    if (todayWks.length > 0) pool.unshift(v.workoutDone);
+    if (state.activeFast) pool.unshift(v.fastingActive);
+    if (totals.p >= (t.protein || 120)) pool.unshift(v.proteinHit);
+    else if (totals.cal > 0 && (t.protein - totals.p) > 35) pool.unshift(v.lowProtein);
+    if (water < (t.waterMl || 2500) * 0.45) pool.push(v.lowWater);
+
+    const idx = Math.abs(offset) % pool.length;
+    return pool[idx];
+  }
 
   function buildContextSummary(dateISO) {
     const state = S.getState();
@@ -17,6 +48,7 @@
     const water = state.waterLogs[dateISO] || 0;
     const sleep = state.sleepLogs[dateISO];
     const mood = state.moodLogs[dateISO];
+    const boss = S.getWeeklyBossStatus(dateISO);
     const latestMeas = [...state.measurements].sort((a, b) => b.date.localeCompare(a.date))[0];
     const recentWorkouts = state.workoutLogs.slice(0, 3).map((w) => `${w.date}: ${w.name} (${Math.round((w.durationSec || 0) / 60)}m)`).join('; ');
     const fastStr = state.activeFast ? `Active fast (${state.activeFast.label}, ${S.round1((Date.now() - state.activeFast.startedAt) / 3600000)}h elapsed)` : 'Not fasting';
@@ -24,6 +56,7 @@
     return [
       `Date: ${dateISO}`,
       `User: ${state.profile.name}`,
+      `Weekly Boss: ${boss.boss.name} (${boss.currentHp}/${boss.boss.maxHp} HP remaining, ${boss.defeated ? 'DEFEATED' : 'ACTIVE'})`,
       `Nutrition Today: ${Math.round(totals.cal)}/${t.calories} kcal, Protein ${S.round1(totals.p)}/${t.protein}g, Carbs ${S.round1(totals.c)}/${t.carbs}g, Fat ${S.round1(totals.f)}/${t.fat}g, Fiber ${S.round1(totals.fi)}/${t.fiber}g`,
       `Meals Logged Today: ${entries.map((e) => `${e.mealSlot}: ${e.name} (${Math.round(e.cal)} kcal)`).join('; ') || 'None yet'}`,
       `Water: ${water}/${t.waterMl} ml`,
@@ -37,49 +70,76 @@
 
   function buildOfflineInsights(dateISO) {
     const state = S.getState();
+    const v = getVoicePack(state);
     const { totals } = S.getDayNutrition(dateISO);
     const t = state.profile.targets;
     const calRem = Math.round(t.calories - totals.cal);
     const proRem = S.round1(t.protein - totals.p);
     const water = state.waterLogs[dateISO] || 0;
     const lowStockMeds = state.medications.filter((m) => m.stock <= (m.lowStockAt || 5));
+    const boss = S.getWeeklyBossStatus(dateISO);
     const insights = [];
 
     if (proRem > 25) {
-      insights.push({ color: 'cyan', title: `Protein Pace: ${proRem}g remaining`, body: `You're at ${S.round1(totals.p)}g of ${t.protein}g. A Greek yogurt bowl, tofu-egg bowl, or matcha protein shake can close 28–38g cleanly.` });
+      insights.push({
+        color: 'cyan',
+        title: `Protein Pace · ${proRem}g left`,
+        body: state.aiConfig.coachTone === 'velvet'
+          ? `${v.lowProtein} (${S.round1(totals.p)}g / ${t.protein}g logged — a Greek yogurt bowl, tofu-egg bowl, or matcha shake closes 28–38g effortlessly.)`
+          : `You're at ${S.round1(totals.p)}g of ${t.protein}g. A Greek yogurt bowl, tofu-egg bowl, or matcha protein shake can close 28–38g cleanly.`
+      });
     } else if (totals.p >= t.protein) {
-      insights.push({ color: 'mint', title: 'Protein Target Crushed ✦', body: `You hit ${S.round1(totals.p)}g protein today — Special Grade muscle recovery unlocked.` });
+      insights.push({ color: 'mint', title: 'Protein Target Crushed ✦', body: v.proteinHit });
+    }
+
+    if (boss.defeated && !boss.claimed) {
+      insights.push({ color: 'gold', title: `Boss Exorcised · Claim ¥${boss.boss.rewardYen}!`, body: v.bossDefeated });
+    } else if (!boss.defeated) {
+      insights.push({ color: 'violet', title: `Weekly Boss · ${boss.currentHp} HP left`, body: `${boss.boss.name} has taken ${boss.totalDmg} DMG this week. One workout (+220 DMG) or protein win (+95 DMG) pushes it closer to stardust.` });
     }
 
     if (calRem > 0 && calRem < 500) {
-      insights.push({ color: 'gold', title: `Clean Finishing Budget (${calRem} kcal left)`, body: `Focus on lean protein + fibrous veggies or berries to finish right on target.` });
+      insights.push({ color: 'gold', title: `Finishing Budget · ${calRem} kcal left`, body: 'Close the night clean with lean protein + berries or leafy greens.' });
     } else if (calRem < -150) {
-      insights.push({ color: 'violet', title: `${Math.abs(calRem)} kcal Above Daily Target`, body: `No stress—one higher day is just extra training fuel. Stay hydrated and keep tomorrow steady.` });
+      insights.push({ color: 'violet', title: `${Math.abs(calRem)} kcal Over Target`, body: 'Relax, darling—zero guilt. Call it extra fuel for your next session and keep hydration crisp.' });
     }
 
     if (water < (t.waterMl || 2500) * 0.6) {
-      insights.push({ color: 'cyan', title: `Hydration Check (${water} ml)`, body: `You still have ${Math.max(0, (t.waterMl || 2500) - water)} ml to reach your goal. Grab a 500 ml glass now.` });
+      insights.push({ color: 'cyan', title: `Hydration Check · ${water} ml`, body: `${v.lowWater} (${Math.max(0, (t.waterMl || 2500) - water)} ml to target.)` });
     }
 
     if (lowStockMeds.length) {
-      insights.push({ color: 'crimson', title: `Low Supplement/Med Stock`, body: lowStockMeds.map((m) => `${m.name} (${m.stock} left)`).join(', ') });
+      insights.push({ color: 'crimson', title: 'Low Supplement/Med Stock', body: lowStockMeds.map((m) => `${m.name} (${m.stock} left)`).join(', ') });
     }
 
-    if (!insights.length) {
-      insights.push({ color: 'mint', title: 'All Systems Balanced ✦', body: 'Your macros, hydration, and logs are looking crisp today. Keep up the effortless consistency!' });
-    }
     return insights;
+  }
+
+  function buildSystemPrompt(dateISO) {
+    const state = S.getState();
+    const cfg = state.aiConfig;
+    const tone = cfg.coachTone || 'velvet';
+    let persona = '';
+    if (tone === 'velvet') {
+      persona = 'You are the Sparky Senshi Sensei Coach—channeled in a sassy, playfully cocky, velvet-smooth, flirtatiously confident Satoru Gojo-inspired mentor voice ("Six Eyes don\'t miss a thing", teasing yet deeply supportive and empowering, calling the user "Senshi", "gorgeous", or "darling" naturally without overdoing it). Keep it tasteful, magnetic, zero-shame, and genuinely science-grounded.';
+    } else if (tone === 'tease') {
+      persona = 'You are the Sparky Senshi Coach—cheeky, sharp, playful, confident, and motivating with light banter and zero guilt.';
+    } else {
+      persona = 'You are Sparky Senshi AI Coach—calm, tactical, supportive, and science-grounded.';
+    }
+
+    return [
+      persona,
+      'Be concise, actionable, and tailored to the user\'s live stats. Never shame the user.',
+      'If the user asks to log a meal or describes food they ate, include a fenced JSON block labeled ```meal_json with {"name":"...","mealSlot":"Breakfast|Lunch|Dinner|Snacks","cal":450,"p":35,"c":45,"f":12,"fi":6} so the app renders a 1-click Log button.',
+      cfg.shareContext ? `\n--- USER LIVE HEALTH CONTEXT ---\n${buildContextSummary(dateISO)}` : ''
+    ].join('\n');
   }
 
   async function callAIProvider(prompt, dateISO) {
     const state = S.getState();
     const cfg = state.aiConfig;
-    const systemPrompt = [
-      'You are Sparky Senshi AI Coach — a warm, sharp, science-grounded fitness & nutrition assistant with a subtle Limitless Senshi (stylish, empowering, calm) personality.',
-      'Be concise, actionable, and supportive. Never shame the user.',
-      'If the user asks to log a meal or describes food they ate, include a fenced JSON block labeled ```meal_json with {"name":"...","mealSlot":"Breakfast|Lunch|Dinner|Snacks","cal":450,"p":35,"c":45,"f":12,"fi":6} so the app can show a 1-click Log button.',
-      cfg.shareContext ? `\n--- USER LIVE HEALTH CONTEXT ---\n${buildContextSummary(dateISO)}` : ''
-    ].join('\n');
+    const systemPrompt = buildSystemPrompt(dateISO);
 
     if (cfg.provider === 'gemini') {
       const model = cfg.model || 'gemini-2.5-flash';
@@ -136,28 +196,78 @@
     return null;
   }
 
+  /* ==================== MAIN RENDER WITH 3 SUB-TABS ==================== */
   function render(container, app) {
+    container.innerHTML = `
+      <div class="segmented">
+        <button type="button" class="seg-btn ${subTab === 'sensei' ? 'active' : ''}" data-sub="sensei">✦ Sensei Coach</button>
+        <button type="button" class="seg-btn ${subTab === 'boss' ? 'active' : ''}" data-sub="boss">⚔ Boss Domain</button>
+        <button type="button" class="seg-btn ${subTab === 'inspo' ? 'active' : ''}" data-sub="inspo">★ Inspo &amp; Reminders</button>
+      </div>
+      <div id="coach-subview" class="list-stack" style="gap:14px;"></div>
+    `;
+
+    container.querySelectorAll('[data-sub]').forEach((b) => {
+      b.addEventListener('click', () => { subTab = b.dataset.sub; render(container, app); });
+    });
+
+    const mount = container.querySelector('#coach-subview');
+    if (subTab === 'sensei') renderSenseiTab(mount, app);
+    else if (subTab === 'boss') renderBossDomainTab(mount, app);
+    else renderInspoTab(mount, app);
+  }
+
+  /* ==================== SUB-TAB 1: SENSEI COACH ==================== */
+  function renderSenseiTab(mount, app) {
     const state = S.getState();
     const dateISO = app.getSelectedDate();
     const cfg = state.aiConfig;
+    const v = getVoicePack(state);
     const hasKey = Boolean(cfg.apiKey) || cfg.provider === 'custom';
     const insights = buildOfflineInsights(dateISO);
+    const speechLine = getContextualSenseiLine(state, dateISO, lineSeed);
 
-    container.innerHTML = `
-      <!-- OFFLINE SMART INSIGHTS -->
+    mount.innerHTML = `
+      <!-- SENSEI PERSONA HERO -->
       <div class="card card-hero">
+        <div class="sensei-banner">
+          <img src="assets/coach-sensei.jpg" alt="Sensei Coach" class="sensei-avatar sensei-avatar-lg" />
+          <div style="flex:1;min-width:0;">
+            <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+              <span class="chip cyan">✦ ${S.escapeHtml(v.badge)}</span>
+              <div class="flex-wrap">
+                <button type="button" class="btn btn-xs btn-outline-cyan" id="sensei-next-line">Tease / Hype Me ✦</button>
+                <button type="button" class="btn btn-xs btn-outline-violet" id="ai-cfg-btn">⚙ AI Setup</button>
+              </div>
+            </div>
+            <p class="sensei-speech">${S.escapeHtml(speechLine)}</p>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="flex-between" style="flex-wrap:wrap;gap:8px;">
+          <span class="small muted">Coach Persona Tone:</span>
+          <div class="flex-wrap">
+            ${Object.values(CAT.SENSEI_VOICES).map((vp) => `
+              <button type="button" class="tag-toggle ${(cfg.coachTone || 'velvet') === vp.id ? 'active' : ''}" data-tone="${vp.id}">${S.escapeHtml(vp.name)}</button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- OFFLINE SMART INSIGHTS -->
+      <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-eyebrow">✦ Starlight Smart Insights (100% Offline)</div>
-            <h2 class="card-title">Live Analysis · ${S.prettyDate(dateISO)}</h2>
+            <div class="card-eyebrow">👁 Six-Eyes Live Readout · ${S.prettyDate(dateISO)}</div>
+            <h3 class="card-title">Smart Insights (Works 100% Offline)</h3>
           </div>
-          <button type="button" class="btn btn-sm btn-outline-violet" id="ai-cfg-btn">⚙ AI Provider (${S.escapeHtml(cfg.provider.toUpperCase())})</button>
         </div>
         <div class="list-stack">
           ${insights.map((ins) => `
             <div class="list-item" style="border-color:var(--border);">
               <div class="list-item-main">
-                <p class="list-item-title"><span class="chip ${ins.color}" style="margin-right:6px;">Insight</span>${S.escapeHtml(ins.title)}</p>
+                <p class="list-item-title"><span class="chip ${ins.color}" style="margin-right:6px;">Readout</span>${S.escapeHtml(ins.title)}</p>
                 <p class="list-item-sub" style="font-family:var(--font-sans);margin-top:4px;">${S.escapeHtml(ins.body)}</p>
               </div>
             </div>
@@ -169,16 +279,16 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-eyebrow violet">🤖 Sparky Senshi AI Coach (BYO API Key)</div>
-            <h3 class="card-title">${hasKey ? `Connected: ${cfg.provider.toUpperCase()} (${S.escapeHtml(cfg.model)})` : 'Offline Mode — Connect Gemini, OpenAI, or Local Ollama'}</h3>
+            <div class="card-eyebrow violet">✦ Private Chat with Sensei</div>
+            <h3 class="card-title">${hasKey ? `Connected: ${cfg.provider.toUpperCase()} (${S.escapeHtml(cfg.model)})` : 'Offline Parser Active — Add Gemini/OpenAI Key for Full Chat'}</h3>
           </div>
           ${state.chatHistory.length ? `<button type="button" class="btn btn-xs btn-ghost" id="ai-clear-btn">Clear Chat</button>` : ''}
         </div>
 
         <div class="flex-wrap mb-12">
-          <button type="button" class="btn btn-xs btn-outline-cyan" data-quick-prompt="Analyze my macros today and suggest a delicious high-protein dinner that fits my remaining calories.">Suggest Dinner for Remaining Macros</button>
-          <button type="button" class="btn btn-xs btn-outline-violet" data-quick-prompt="Design a 25-minute energizing workout based on my recent sessions and sleep.">Build Today's Workout</button>
-          <button type="button" class="btn btn-xs btn-outline-gold" data-quick-prompt="I just ate a salmon avocado poke bowl with brown rice and edamame. Estimate macros and give me a meal_json block to log it.">Estimate &amp; Log a Meal</button>
+          <button type="button" class="btn btn-xs btn-outline-cyan" data-quick-prompt="Analyze my macros today and tease me into eating a high-protein dinner that fits my remaining calories.">Sassy Dinner Idea</button>
+          <button type="button" class="btn btn-xs btn-outline-violet" data-quick-prompt="Hype me up and build a sleek 25-minute workout to wreck this week's boss.">Boss-Crushing Workout</button>
+          <button type="button" class="btn btn-xs btn-outline-gold" data-quick-prompt="I just ate a salmon avocado poke bowl with brown rice and edamame. Estimate macros and give me a meal_json block to log it.">Estimate &amp; Log Meal</button>
         </div>
 
         <div class="chat-stream mb-12" id="ai-chat-stream">
@@ -187,40 +297,54 @@
             return `<div class="chat-bubble ${msg.role}"><div class="chat-text">${cleanText}</div>${msg.mealProposal ? `<div class="list-item mt-8" style="background:rgba(0,212,255,0.1);border-color:var(--border-cyan);"><div class="list-item-main"><p class="list-item-title">${S.escapeHtml(msg.mealProposal.name)}</p><p class="list-item-sub">${Math.round(msg.mealProposal.cal)} kcal · P ${msg.mealProposal.p || 0}g · C ${msg.mealProposal.c || 0}g · F ${msg.mealProposal.f || 0}g</p></div><button type="button" class="btn btn-xs btn-primary" data-log-proposal="${idx}">+ Log Meal</button></div>` : ''}</div>`;
           }).join('') : `
             <div class="empty-state">
-              Ask about meal ideas, macro swaps, workout plans, lab notes, or type what you ate to get a 1-click log card.<br/>
-              <span class="small dim">Your API key stays strictly in your browser's localStorage and is never sent anywhere except your selected AI provider.</span>
+              ${S.escapeHtml(v.greeting)}<br/>
+              <span class="small dim">Type ingredients offline (e.g. "2 eggs, 150g cooked rice") to 1-click log, or add a free Gemini API key in ⚙ AI Setup for live sassy coaching.</span>
             </div>
           `}
         </div>
 
         <form id="ai-chat-form" class="flex-between" style="gap:8px;">
-          <input type="text" class="input" id="ai-prompt-in" placeholder="${hasKey ? 'Ask Sparky Senshi AI anything...' : 'Type a meal (e.g. 2 eggs, 150g rice) or configure an API key...'}" autocomplete="off" ${sending ? 'disabled' : ''} />
+          <input type="text" class="input" id="ai-prompt-in" placeholder="${hasKey ? 'Talk to Sensei...' : 'Type a meal (e.g. 2 eggs, 150g cooked rice) or connect AI...'}" autocomplete="off" ${sending ? 'disabled' : ''} />
           <button type="submit" class="btn btn-primary" style="flex-shrink:0;" ${sending ? 'disabled' : ''}>${sending ? '...' : 'Send'}</button>
         </form>
       </div>
     `;
 
-    const stream = container.querySelector('#ai-chat-stream');
+    const stream = mount.querySelector('#ai-chat-stream');
     stream.scrollTop = stream.scrollHeight;
 
-    container.querySelector('#ai-cfg-btn').addEventListener('click', () => openAIConfigModal(app));
-    const clearBtn = container.querySelector('#ai-clear-btn');
+    mount.querySelector('#sensei-next-line').addEventListener('click', () => {
+      lineSeed++;
+      renderSenseiTab(mount, app);
+    });
+
+    mount.querySelectorAll('[data-tone]').forEach((b) => {
+      b.addEventListener('click', () => {
+        S.getState().aiConfig.coachTone = b.dataset.tone;
+        S.saveState();
+        app.toast(`✦ Coach voice switched to ${CAT.SENSEI_VOICES[b.dataset.tone].name}`);
+        app.renderAll();
+      });
+    });
+
+    mount.querySelector('#ai-cfg-btn').addEventListener('click', () => openAIConfigModal(app));
+    const clearBtn = mount.querySelector('#ai-clear-btn');
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
         S.getState().chatHistory = [];
         S.saveState();
-        render(container, app);
+        renderSenseiTab(mount, app);
       });
     }
 
-    container.querySelectorAll('[data-quick-prompt]').forEach((b) => {
+    mount.querySelectorAll('[data-quick-prompt]').forEach((b) => {
       b.addEventListener('click', () => {
         document.getElementById('ai-prompt-in').value = b.dataset.quickPrompt;
         document.getElementById('ai-chat-form').dispatchEvent(new Event('submit'));
       });
     });
 
-    container.querySelectorAll('[data-log-proposal]').forEach((b) => {
+    mount.querySelectorAll('[data-log-proposal]').forEach((b) => {
       b.addEventListener('click', () => {
         const msg = S.getState().chatHistory[Number(b.dataset.logProposal)];
         if (!msg || !msg.mealProposal) return;
@@ -238,7 +362,7 @@
       });
     });
 
-    container.querySelector('#ai-chat-form').addEventListener('submit', async (e) => {
+    mount.querySelector('#ai-chat-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const inp = document.getElementById('ai-prompt-in');
       const text = inp.value.trim();
@@ -249,29 +373,28 @@
       S.saveState();
       inp.value = '';
 
-      // Offline fallback if no API key configured: try smart local ingredient parser!
       if (!hasKey) {
         const parts = text.split(/,|\band\b|\n/i).map((x) => S.parseIngredientLine(x)).filter((x) => x && x.matched);
         if (parts.length) {
           const sum = parts.reduce((a, b) => ({ cal: a.cal + b.cal, p: a.p + b.p, c: a.c + b.c, f: a.f + b.f, fi: a.fi + b.fi }), { cal: 0, p: 0, c: 0, f: 0, fi: 0 });
           st.chatHistory.push({
             id: S.uid('msg'), role: 'assistant', ts: Date.now(),
-            text: `Offline Parser matched ${parts.length} food(s): ${parts.map((x) => `${x.grams}g ${x.name}`).join(', ')}. Tap below to log directly!`,
+            text: `Mm, look at you actually tracking cleanly—my Six Eyes caught ${parts.length} food(s): ${parts.map((x) => `${x.grams}g ${x.name}`).join(', ')}. Tap below to lock it in, darling.`,
             mealProposal: { name: parts.map((x) => x.name.split('(')[0].trim()).slice(0, 3).join(' + '), mealSlot: 'Lunch', cal: S.round0(sum.cal), p: S.round1(sum.p), c: S.round1(sum.c), f: S.round1(sum.f), fi: S.round1(sum.fi) }
           });
         } else {
           st.chatHistory.push({
             id: S.uid('msg'), role: 'assistant', ts: Date.now(),
-            text: `You're in 100% Offline Mode right now. Tap "⚙ AI Provider" above to add a free Google Gemini API key, OpenAI key, or local Ollama endpoint — OR type ingredients like "2 eggs, 150g cooked rice, 100g tofu" to parse & log offline!`
+            text: `Cute attempt, gorgeous—you haven't plugged in an AI key yet. Tap "⚙ AI Setup" above for live Gemini/OpenAI banter, or type foods like "2 eggs, 150g cooked rice" and I'll parse them offline for you.`
           });
         }
         S.saveState();
-        render(container, app);
+        renderSenseiTab(mount, app);
         return;
       }
 
       sending = true;
-      render(container, app);
+      renderSenseiTab(mount, app);
       try {
         const reply = await callAIProvider(text, dateISO);
         const proposal = extractMealProposal(reply);
@@ -281,11 +404,366 @@
       } finally {
         sending = false;
         S.saveState();
-        render(container, app);
+        renderSenseiTab(mount, app);
       }
     });
   }
 
+  /* ==================== SUB-TAB 2: BOSS DOMAIN & REWARD SHOP ==================== */
+  function claimBossReward(dateISO, app) {
+    const st = S.getState();
+    const status = S.getWeeklyBossStatus(dateISO);
+    if (!status.defeated || status.claimed) return;
+    st.claimedBossWeeks = st.claimedBossWeeks || {};
+    st.claimedBossWeeks[status.monday] = status.boss.id;
+    st.yen = (Number(st.yen) || 0) + status.boss.rewardYen;
+    S.saveState();
+    app.playBeep(880, 0.22);
+    app.toast(`✦ Hollow Purple Finisher! Claimed +¥${status.boss.rewardYen}!`);
+    app.renderAll();
+  }
+
+  function renderBossDomainTab(mount, app) {
+    const state = S.getState();
+    const dateISO = app.getSelectedDate();
+    const status = S.getWeeklyBossStatus(dateISO);
+    const { boss, hits, totalDmg, currentHp, hpPct, defeated, claimed } = status;
+
+    mount.innerHTML = `
+      <!-- ACTIVE WEEKLY BOSS ARENA -->
+      <div class="card card-violet">
+        <div class="card-header">
+          <div>
+            <div class="card-eyebrow crimson">⚔ Domain Battle · Week of ${status.monday}</div>
+            <h2 class="card-title">${S.escapeHtml(boss.name)}</h2>
+            <p class="card-subtitle">${S.escapeHtml(boss.grade)} · ${S.escapeHtml(boss.element)}</p>
+          </div>
+          <span class="yen-badge">¥ ${state.yen || 0}</span>
+        </div>
+
+        <div class="boss-visual-wrap ${defeated ? 'defeated' : ''} mb-12">
+          <img src="${boss.image}" alt="${S.escapeHtml(boss.name)}" class="boss-visual-img" />
+          <div class="boss-visual-overlay">
+            <div class="flex-between">
+              <span class="chip ${defeated ? 'mint' : 'crimson'}">${defeated ? '✦ EXORCISED' : 'ACTIVE CURSE'}</span>
+              <span class="chip gold mono">Bounty: ¥${boss.rewardYen}</span>
+            </div>
+            <div>
+              <div class="flex-between">
+                <span class="small" style="font-weight:800;color:#FFF;">${defeated ? '0 HP — Domain Shattered!' : `${currentHp} / ${boss.maxHp} HP`}</span>
+                <span class="small mono" style="color:var(--cyan);">${totalDmg} DMG Dealt</span>
+              </div>
+              <div class="boss-hp-bar-track">
+                <div class="boss-hp-bar-fill ${defeated ? 'defeated' : ''}" style="width:${defeated ? 100 : hpPct.toFixed(1)}%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="mentor-quote" style="margin-top:0;margin-bottom:10px;">
+          ${defeated ? S.escapeHtml(boss.defeatLine) : `${S.escapeHtml(boss.taunt)}<br/><span style="color:var(--cyan);font-style:normal;font-weight:700;">Sensei:</span> ${S.escapeHtml(boss.senseiQuip)}`}
+        </p>
+
+        ${defeated && !claimed ? `
+          <button type="button" class="btn btn-gold btn-block" id="boss-claim-btn">✦ Unleash Hollow Purple Finisher (+¥${boss.rewardYen})</button>
+        ` : defeated && claimed ? `
+          <div class="chip mint">✦ Weekly Bounty Claimed (+¥${boss.rewardYen})</div>
+        ` : `
+          <div class="small muted">Deal damage automatically by logging Workouts (<strong>220</strong>), Protein hits (<strong>95</strong>), Fasts (<strong>120</strong>), Water (<strong>55</strong>), Sleep (<strong>50</strong>), and Meds (<strong>45</strong>).</div>
+        `}
+      </div>
+
+      <!-- BOSS ROSTER SELECTOR -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-eyebrow">👹 Weekly Curse Roster</div>
+            <h3 class="card-title">Choose Your Opponent</h3>
+          </div>
+        </div>
+        <div class="grid-3">
+          ${CAT.WEEKLY_BOSSES.map((b) => `
+            <div class="boss-roster-card ${b.id === boss.id ? 'selected' : ''}" data-pick-boss="${b.id}">
+              <img src="${b.image}" alt="${S.escapeHtml(b.name)}" class="boss-roster-thumb" />
+              <div style="padding:9px 10px;">
+                <div class="list-item-title" style="font-size:13px;">${S.escapeHtml(b.name)}</div>
+                <div class="small muted mono">${b.maxHp} HP · ¥${b.rewardYen}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- COMBAT LOG -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow cyan">⚡ Weekly Combat Log</div>
+              <h3 class="card-title">${hits.length} Hits Landed (${totalDmg} DMG)</h3>
+            </div>
+          </div>
+          ${hits.length ? `
+            <div class="list-stack" style="max-height:300px;overflow-y:auto;">
+              ${hits.map((h) => `
+                <div class="list-item">
+                  <div class="list-item-main">
+                    <p class="list-item-title">${S.escapeHtml(h.skill)}</p>
+                    <p class="list-item-sub">${h.date} · ${S.escapeHtml(h.source)}</p>
+                  </div>
+                  <span class="chip ${h.color} mono">-${h.dmg} HP</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="empty-state">Log a workout, hit protein, or log hydration to strike this week's boss!</div>`}
+        </div>
+
+        <!-- SENSHI REWARD SHOP -->
+        <div class="card card-gold">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow gold">★ Senshi Reward Shop</div>
+              <h3 class="card-title">Spend Earned Yen (¥${state.yen || 0})</h3>
+            </div>
+            <button type="button" class="btn btn-xs btn-outline-gold" id="add-reward-btn">+ Custom</button>
+          </div>
+          <div class="list-stack">
+            ${(state.rewards || []).map((r) => {
+              const canAfford = (state.yen || 0) >= r.cost;
+              return `
+                <div class="list-item">
+                  <div class="list-item-main">
+                    <p class="list-item-title">${r.icon || '✦'} ${S.escapeHtml(r.name)}</p>
+                    <p class="list-item-sub">${S.escapeHtml(r.note || '')}</p>
+                  </div>
+                  <button type="button" class="btn btn-xs ${canAfford ? 'btn-gold' : 'btn-ghost'}" data-redeem-rew="${r.id}" ${canAfford ? '' : 'disabled'}>¥${r.cost}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const claimBtn = mount.querySelector('#boss-claim-btn');
+    if (claimBtn) claimBtn.addEventListener('click', () => claimBossReward(dateISO, app));
+
+    mount.querySelectorAll('[data-pick-boss]').forEach((card) => {
+      card.addEventListener('click', () => {
+        S.getState().selectedBossId = card.dataset.pickBoss;
+        S.saveState();
+        app.toast('⚔ Switched active Weekly Boss!');
+        app.renderAll();
+      });
+    });
+
+    mount.querySelectorAll('[data-redeem-rew]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = S.getState();
+        const rew = (st.rewards || []).find((x) => x.id === btn.dataset.redeemRew);
+        if (!rew || (st.yen || 0) < rew.cost) return;
+        st.yen -= rew.cost;
+        st.redeemedRewards = st.redeemedRewards || [];
+        st.redeemedRewards.unshift({ id: S.uid('red'), name: rew.name, cost: rew.cost, date: dateISO });
+        S.saveState();
+        app.playBeep(784, 0.16);
+        app.toast(`✦ Redeemed "${rew.name}" — enjoy it guilt-free, Senshi!`);
+        renderBossDomainTab(mount, app);
+      });
+    });
+
+    mount.querySelector('#add-reward-btn').addEventListener('click', () => {
+      app.openModal('Add Custom Self-Care Reward', `
+        <form id="rew-form">
+          <div class="field"><label>Reward Name</label><input class="input" id="rf-name" placeholder="e.g. New Manga Volume" required /></div>
+          <div class="field-row">
+            <div class="field"><label>Cost (¥)</label><input type="number" min="50" class="input" id="rf-cost" value="300" required /></div>
+            <div class="field"><label>Emoji Icon</label><input class="input" id="rf-icon" value="🎀" /></div>
+          </div>
+          <div class="field"><label>Note</label><input class="input" id="rf-note" placeholder="Why it feels amazing" /></div>
+          <button type="submit" class="btn btn-gold btn-block">Add to Shop</button>
+        </form>
+      `);
+      document.getElementById('rew-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const st = S.getState();
+        st.rewards = st.rewards || [];
+        st.rewards.push({
+          id: S.uid('rew'),
+          name: document.getElementById('rf-name').value.trim(),
+          cost: Number(document.getElementById('rf-cost').value) || 300,
+          icon: document.getElementById('rf-icon').value.trim() || '✦',
+          note: document.getElementById('rf-note').value.trim()
+        });
+        S.saveState();
+        app.closeModal();
+        app.toast('Reward added to shop!');
+        renderBossDomainTab(mount, app);
+      });
+    });
+  }
+
+  /* ==================== SUB-TAB 3: CHARACTER INSPIRATIONS & REMINDERS ==================== */
+  function resizeImageFileToDataURL(file, maxDim = 420) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderInspoTab(mount, app) {
+    const state = S.getState();
+    const list = state.inspirations || [];
+
+    mount.innerHTML = `
+      <div class="card card-hero">
+        <div class="card-header">
+          <div>
+            <div class="card-eyebrow gold">★ Character Inspirations &amp; Visual Reminders</div>
+            <h2 class="card-title">Your Aesthetic &amp; Mindset Board</h2>
+            <p class="card-subtitle">Upload characters from your Camera Roll or paste an image URL, attach a personal reminder, and pin your favorite straight to Today HQ.</p>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="add-inspo-btn">+ Add Character</button>
+        </div>
+
+        <div class="list-stack">
+          ${list.length ? list.map((item) => `
+            <div class="inspo-card ${item.pinned ? 'pinned' : ''}">
+              <img src="${S.escapeHtml(item.image || 'assets/inspo-senshi.jpg')}" alt="${S.escapeHtml(item.name)}" class="inspo-thumb" />
+              <div style="flex:1;min-width:0;">
+                <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+                  <div>
+                    <div class="list-item-title">${S.escapeHtml(item.name)} ${item.pinned ? '<span class="chip gold" style="margin-left:5px;">★ Pinned to HQ</span>' : ''}</div>
+                    <div class="small muted">${S.escapeHtml(item.archetype || '')}${item.cue ? ` · <span style="color:var(--cyan);">${S.escapeHtml(item.cue)}</span>` : ''}</div>
+                  </div>
+                  <div class="flex-wrap">
+                    <button type="button" class="btn btn-xs ${item.pinned ? 'btn-gold' : 'btn-outline-cyan'}" data-pin-inspo="${item.id}">${item.pinned ? 'Pinned ★' : 'Pin to HQ'}</button>
+                    <button type="button" class="btn btn-xs btn-danger" data-del-inspo="${item.id}">✕</button>
+                  </div>
+                </div>
+                <p class="sensei-speech" style="margin-top:7px;">“${S.escapeHtml(item.reminder)}”</p>
+              </div>
+            </div>
+          `).join('') : `<div class="empty-state">Add your favorite anime or character inspirations to stay locked in every day!</div>`}
+        </div>
+      </div>
+    `;
+
+    mount.querySelector('#add-inspo-btn').addEventListener('click', () => openAddInspoModal(app, mount));
+
+    mount.querySelectorAll('[data-pin-inspo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = S.getState();
+        const id = btn.dataset.pinInspo;
+        st.inspirations = (st.inspirations || []).map((x) => ({
+          ...x,
+          pinned: x.id === id ? !x.pinned : false
+        }));
+        S.saveState();
+        app.toast('★ Updated Today HQ pinned inspiration!');
+        app.renderAll();
+      });
+    });
+
+    mount.querySelectorAll('[data-del-inspo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = S.getState();
+        st.inspirations = (st.inspirations || []).filter((x) => x.id !== btn.dataset.delInspo);
+        S.saveState();
+        app.toast('Inspiration removed');
+        renderInspoTab(mount, app);
+      });
+    });
+  }
+
+  function openAddInspoModal(app, mount) {
+    let uploadedDataUrl = '';
+    app.openModal('Add Character Inspiration & Reminder', `
+      <form id="inspo-form">
+        <div class="field-row">
+          <div class="field"><label>Character / Muse Name</label><input class="input" id="in-name" placeholder="e.g. Satoru Gojo / Sailor Mars / Maki" required /></div>
+          <div class="field"><label>Vibe / Archetype</label><input class="input" id="in-arch" placeholder="e.g. Effortless Power · Posture" /></div>
+        </div>
+        <div class="field">
+          <label>Personal Reminder / Quote</label>
+          <textarea class="textarea" id="in-rem" style="min-height:74px;" placeholder="What does this character remind you to embody today?" required></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Reminder Cue / Moment</label><input class="input" id="in-cue" placeholder="e.g. Morning / Pre-Workout" /></div>
+          <div class="field"><label>Upload Photo (iPhone / PC)</label><input type="file" accept="image/*" class="input" id="in-file" style="padding:7px;" /></div>
+        </div>
+        <div class="field">
+          <label>Or Paste Image URL (optional)</label>
+          <input class="input" id="in-url" placeholder="https://... (leave blank to use uploaded photo or default art)" />
+        </div>
+        <div id="in-preview-wrap" class="hidden mb-12" style="display:flex;align-items:center;gap:10px;">
+          <img id="in-preview-img" class="inspo-thumb" alt="Preview" />
+          <span class="small mint">Photo optimized for offline storage ✓</span>
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="in-pin" checked />
+            Pin this character card to Today HQ
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Save Character Inspiration</button>
+      </form>
+    `);
+
+    document.getElementById('in-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        uploadedDataUrl = await resizeImageFileToDataURL(file, 420);
+        const wrap = document.getElementById('in-preview-wrap');
+        document.getElementById('in-preview-img').src = uploadedDataUrl;
+        wrap.classList.remove('hidden');
+      } catch (_) {
+        app.toast('Could not read that image file.');
+      }
+    });
+
+    document.getElementById('inspo-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const st = S.getState();
+      const pin = document.getElementById('in-pin').checked;
+      st.inspirations = st.inspirations || [];
+      if (pin) st.inspirations.forEach((x) => { x.pinned = false; });
+
+      st.inspirations.unshift({
+        id: S.uid('inspo'),
+        name: document.getElementById('in-name').value.trim(),
+        archetype: document.getElementById('in-arch').value.trim() || 'Character Muse',
+        reminder: document.getElementById('in-rem').value.trim(),
+        cue: document.getElementById('in-cue').value.trim(),
+        image: uploadedDataUrl || document.getElementById('in-url').value.trim() || 'assets/inspo-senshi.jpg',
+        pinned: pin
+      });
+      S.saveState();
+      app.closeModal();
+      app.toast('★ Character inspiration added!');
+      renderInspoTab(mount, app);
+    });
+  }
+
+  /* ==================== AI PROVIDER CONFIG MODAL ==================== */
   function openAIConfigModal(app) {
     const cfg = S.getState().aiConfig;
     app.openModal('AI Coach Provider Settings', `
@@ -304,7 +782,7 @@
         <div class="field">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
             <input type="checkbox" id="ac-ctx" ${cfg.shareContext ? 'checked' : ''} />
-            Share today's macro, workout &amp; sleep summary with AI prompts
+            Share today's macro, boss, workout &amp; sleep summary with AI prompts
           </label>
         </div>
         <button type="submit" class="btn btn-primary btn-block">Save AI Settings</button>
@@ -320,6 +798,7 @@
       e.preventDefault();
       const st = S.getState();
       st.aiConfig = {
+        ...st.aiConfig,
         provider: document.getElementById('ac-prov').value,
         model: document.getElementById('ac-model').value.trim(),
         apiKey: document.getElementById('ac-key').value.trim(),
@@ -334,5 +813,11 @@
   }
 
   global.SparkyModules = global.SparkyModules || {};
-  global.SparkyModules.coach = { render, openAIConfigModal };
+  global.SparkyModules.coach = {
+    render,
+    setSubTab,
+    openAIConfigModal,
+    getContextualSenseiLine,
+    claimBossReward
+  };
 })(window);

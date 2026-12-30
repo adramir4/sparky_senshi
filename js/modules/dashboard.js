@@ -1,5 +1,7 @@
 /* ==========================================================================
    Sparky Senshi — Today HQ Dashboard Module
+   Includes Sensei Whisper Banner, Macro Command Ring, Weekly Boss Visual
+   Arena, Pinned Character Inspiration, Hydration, Fasting, Training & Meds
    ========================================================================== */
 
 (function (global) {
@@ -8,6 +10,8 @@
   const S = global.SparkyStore;
   const C = global.SparkyCharts;
   const CAT = global.SPARKY_CATALOG;
+
+  let dashQuipSeed = 0;
 
   function render(container, app) {
     const state = S.getState();
@@ -37,6 +41,14 @@
     const activeMeds = state.medications.filter((m) => m.active !== false);
     const dayMedLog = state.medLogs[dateISO] || {};
     const medsTaken = activeMeds.filter((m) => dayMedLog[m.id] && dayMedLog[m.id].status === 'taken').length;
+
+    // Boss status & Pinned Inspo & Sensei Line
+    const bossStatus = S.getWeeklyBossStatus(dateISO);
+    const pinnedInspo = (state.inspirations || []).find((i) => i.pinned) || (state.inspirations || [])[0];
+    const senseiLine = global.SparkyModules.coach
+      ? global.SparkyModules.coach.getContextualSenseiLine(state, dateISO, dashQuipSeed)
+      : CAT.SENSHI_QUOTES[0];
+    const toneName = (CAT.SENSEI_VOICES[(state.aiConfig && state.aiConfig.coachTone) || 'velvet'] || CAT.SENSEI_VOICES.velvet).badge;
 
     // Active Fast status
     let fastHtml = '';
@@ -70,7 +82,6 @@
       `;
     }
 
-    const quoteIdx = Math.abs(S.daysBetween('2026-01-01', dateISO)) % CAT.SENSHI_QUOTES.length;
     const isEmptyUser = state.diaryEntries.length === 0 && state.workoutLogs.length === 0 && state.measurements.length === 0;
 
     container.innerHTML = `
@@ -80,23 +91,40 @@
             <div>
               <div class="card-eyebrow gold">✦ Welcome to Sparky Senshi</div>
               <h3 class="card-title">Your Private Starlight Health OS is Ready</h3>
-              <p class="card-subtitle">Start logging fresh right away, or load 7 days of sample data to explore charts, workouts, fasting, labs &amp; AI insights.</p>
+              <p class="card-subtitle">Start logging fresh right away, or load 7 days of sample data to see the Boss Fight, Sensei coaching, charts, and logs in action.</p>
             </div>
             <button type="button" class="btn btn-gold btn-sm" id="dash-load-sample-btn">Load Sample Week</button>
           </div>
         </div>
       ` : ''}
 
+      <!-- SENSEI WHISPER BANNER (SASSY / SENSUAL GOJO-INSPIRED COACH) -->
+      <div class="card card-hero" style="padding:14px 16px;">
+        <div class="sensei-banner">
+          <img src="assets/coach-sensei.jpg" alt="Sensei Coach" class="sensei-avatar" />
+          <div style="flex:1;min-width:0;">
+            <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+              <span class="card-eyebrow" style="margin:0;">✦ Sensei · ${S.escapeHtml(toneName)}</span>
+              <div class="flex-wrap">
+                <button type="button" class="btn btn-xs btn-ghost" id="dash-next-quip" title="Fresh Sensei line">↻ New Line</button>
+                <button type="button" class="btn btn-xs btn-outline-violet" id="dash-open-coach">Chat ✦</button>
+              </div>
+            </div>
+            <p class="sensei-speech">${S.escapeHtml(senseiLine)}</p>
+          </div>
+        </div>
+      </div>
+
       <!-- HERO: CALORIE & MACRO COMMAND CARD -->
-      <div class="card card-hero">
+      <div class="card">
         <div class="card-header">
           <div>
             <div class="card-eyebrow">✦ Daily Fuel Summary · ${S.prettyDate(dateISO)}</div>
             <h2 class="card-title">Hello, ${S.escapeHtml(state.profile.name)}</h2>
           </div>
           <div class="flex-wrap">
+            <span class="yen-badge" id="dash-yen-pill" style="cursor:pointer;" title="Open Boss Domain & Reward Shop">¥ ${state.yen || 0}</span>
             <button type="button" class="btn btn-sm btn-primary" id="dash-log-food-btn">+ Log Food</button>
-            <button type="button" class="btn btn-sm btn-outline-violet" id="dash-ai-btn">✦ AI Coach</button>
           </div>
         </div>
 
@@ -143,8 +171,53 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <p class="mentor-quote">${CAT.SENSHI_QUOTES[quoteIdx]}</p>
+      <!-- WEEKLY BOSS FIGHT VISUAL & PINNED CHARACTER INSPIRATION -->
+      <div class="grid-2">
+        <div class="card card-violet">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow crimson">⚔ Weekly Boss Fight</div>
+              <h3 class="card-title">${S.escapeHtml(bossStatus.boss.name)}</h3>
+            </div>
+            <button type="button" class="btn btn-xs btn-outline-violet" id="dash-open-boss">Arena ›</button>
+          </div>
+          <div class="boss-visual-wrap compact ${bossStatus.defeated ? 'defeated' : ''} mb-8" style="cursor:pointer;" id="dash-boss-banner">
+            <img src="${bossStatus.boss.image}" alt="${S.escapeHtml(bossStatus.boss.name)}" class="boss-visual-img" />
+            <div class="boss-visual-overlay">
+              <div class="flex-between">
+                <span class="chip ${bossStatus.defeated ? 'mint' : 'crimson'}">${bossStatus.defeated ? '✦ EXORCISED' : `${bossStatus.currentHp} HP left`}</span>
+                <span class="chip gold mono">¥${bossStatus.boss.rewardYen}</span>
+              </div>
+              <div class="boss-hp-bar-track">
+                <div class="boss-hp-bar-fill ${bossStatus.defeated ? 'defeated' : ''}" style="width:${bossStatus.defeated ? 100 : bossStatus.hpPct.toFixed(1)}%"></div>
+              </div>
+            </div>
+          </div>
+          ${bossStatus.defeated && !bossStatus.claimed
+            ? `<button type="button" class="btn btn-sm btn-gold btn-block" id="dash-claim-boss">✦ Unleash Finisher &amp; Claim ¥${bossStatus.boss.rewardYen}</button>`
+            : `<div class="small muted">${bossStatus.hits.length} habit hits this week (${bossStatus.totalDmg} DMG dealt).</div>`}
+        </div>
+
+        <div class="card card-gold">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow gold">★ Character Inspiration</div>
+              <h3 class="card-title">${pinnedInspo ? S.escapeHtml(pinnedInspo.name) : 'Pin Your Muse'}</h3>
+            </div>
+            <button type="button" class="btn btn-xs btn-outline-gold" id="dash-open-inspo">Board ›</button>
+          </div>
+          ${pinnedInspo ? `
+            <div style="display:flex;gap:12px;align-items:center;">
+              <img src="${S.escapeHtml(pinnedInspo.image || 'assets/inspo-senshi.jpg')}" alt="${S.escapeHtml(pinnedInspo.name)}" class="inspo-thumb" />
+              <div style="min-width:0;flex:1;">
+                ${pinnedInspo.cue ? `<span class="chip cyan" style="margin-bottom:5px;">${S.escapeHtml(pinnedInspo.cue)}</span>` : ''}
+                <p class="sensei-speech" style="margin-top:2px;">“${S.escapeHtml(pinnedInspo.reminder)}”</p>
+              </div>
+            </div>
+          ` : `<div class="empty-state">Add your favorite anime character reminder to pin here!</div>`}
+        </div>
       </div>
 
       <!-- QUICK CHECK-IN METRICS STRIP -->
@@ -292,12 +365,36 @@
       });
     }
 
+    container.querySelector('#dash-next-quip').addEventListener('click', () => {
+      dashQuipSeed++;
+      render(container, app);
+    });
+    container.querySelector('#dash-open-coach').addEventListener('click', () => {
+      global.SparkyModules.coach.setSubTab('sensei');
+      app.navigate('coach');
+    });
+    const openBossFn = () => {
+      global.SparkyModules.coach.setSubTab('boss');
+      app.navigate('coach');
+    };
+    container.querySelector('#dash-open-boss').addEventListener('click', openBossFn);
+    container.querySelector('#dash-boss-banner').addEventListener('click', openBossFn);
+    container.querySelector('#dash-yen-pill').addEventListener('click', openBossFn);
+    const claimBossBtn = container.querySelector('#dash-claim-boss');
+    if (claimBossBtn) {
+      claimBossBtn.addEventListener('click', () => global.SparkyModules.coach.claimBossReward(dateISO, app));
+    }
+
+    container.querySelector('#dash-open-inspo').addEventListener('click', () => {
+      global.SparkyModules.coach.setSubTab('inspo');
+      app.navigate('coach');
+    });
+
     container.querySelector('#dash-log-food-btn').addEventListener('click', () => {
       app.navigate('nutrition');
       global.SparkyModules.nutrition.openLogFoodModal(app, 'Breakfast');
     });
 
-    container.querySelector('#dash-ai-btn').addEventListener('click', () => app.navigate('coach'));
     container.querySelector('#dash-go-train-btn').addEventListener('click', () => app.navigate('workouts'));
     const resumeBtn = container.querySelector('#dash-resume-wk-btn');
     if (resumeBtn) resumeBtn.addEventListener('click', () => app.navigate('workouts'));

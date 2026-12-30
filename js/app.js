@@ -23,7 +23,7 @@
     workouts: ['Workouts & HUD', 'Routines, Active Sets, PRs & Timers'],
     health: ['Health Hub', 'Vitals, Fasting, Medical, Labs & Cycle'],
     analytics: ['Analytics & Trends', 'Charts, Consistency & Strength PRs'],
-    coach: ['AI Senshi Coach', 'Smart Insights & BYO AI Assistant']
+    coach: ['Sensei & Domain', 'Six-Eyes Coach, Boss Fights & Inspo']
   };
 
   /* ==================== WEB AUDIO CHIME ==================== */

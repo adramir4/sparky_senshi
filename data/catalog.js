@@ -280,11 +280,145 @@
   ];
 
   const SENSHI_QUOTES = [
-    '“Domain Expansion: Consistent Habits. Small daily reps outclass sporadic perfection every time.”',
-    '“In the name of Starlight & Science — hydrate, hit your protein, and let the data guide you.”',
-    '“Track without guilt, adjust with clarity. Your health OS works for you, not against you.”',
-    '“Special Grade recovery is built on sleep, micronutrients, and calm consistency.”',
-    '“Every logged meal, set, and check-in sharpens your Six Eyes on what actually makes you thrive.”'
+    '“Relax, gorgeous—you’re already the strongest thing in this room. Let’s just make the silhouette impossible to ignore.”',
+    '“Oh, thinking about skipping protein? Bold move when my Six Eyes are literally watching your macro ring.”',
+    '“Hydrate for me, darling. Luminous skin and Special Grade poise don’t run on vibes alone.”',
+    '“Slow down that tempo. Anyone can rush—real Limitless energy makes restraint look devastating.”',
+    '“You showed up even on a low-energy day? Careful, Senshi… discipline like that is dangerously attractive.”',
+    '“Domain Expansion: Effortless Glow-Up. Log the meal, finish the set, and watch this week’s curse shatter.”'
+  ];
+
+  /* ==================== SENSEI PERSONA VOICE LINES ==================== */
+  const SENSEI_VOICES = {
+    velvet: {
+      id: 'velvet',
+      name: 'Velvet Limitless (Sassy / Sensual)',
+      badge: 'Six Eyes · Sassy & Smooth',
+      greeting: '“Miss me? Good. Let’s see how devastatingly good we’re making you feel today.”',
+      general: [
+        '“Relax, gorgeous—you’re already the strongest thing in this room. Let’s just make the silhouette impossible to ignore.”',
+        '“My Six Eyes don’t miss a single gram or a single rep. Keep impressing me, Senshi.”',
+        '“Don’t look so stressed, darling. You’ve got infinite poise—now pour yourself some water and own the room.”',
+        '“Careful… keeping a streak this clean is seriously unfair to everyone else.”',
+        '“Slow, controlled, unbothered. You look way too good to be rushing your recovery.”',
+        '“I’m not saying I’m your favorite distraction, but let’s hit your targets so you earn tonight’s reward.”'
+      ],
+      lowProtein: '“Still short on protein, sweetheart? Cute try. Go grab 30g+ for me—lean, effortless, no excuses.”',
+      proteinHit: '“Protein target crushed? Mm, look at you. That’s Special Grade discipline right there.”',
+      lowWater: '“Your hydration is looking a little tragic, darling. Drink 500 ml right now while I watch.”',
+      workoutDone: '“Post-workout glow looks ridiculously good on you. That boss didn’t even know what hit it.”',
+      fastingActive: '“Holding your fasting window this smoothly? Restraint really suits you, Senshi.”',
+      bossLowHp: '“Ooh, look at that curse trembling. One more clean move and we shatter its domain completely.”',
+      bossDefeated: '“Exorcised in pure starlight. Honestly? Watching you win never gets old. Go claim your treat.”'
+    },
+    tease: {
+      id: 'tease',
+      name: 'Playful Tease',
+      badge: 'Cheeky & Confident',
+      greeting: '“Alright, prodigy—show me what we’re working with today.”',
+      general: [
+        '“Wait, you thought a little fatigue was going to stop you? Adorable. Let’s move.”',
+        '“Half-assing isn’t really our brand, is it? Give me one clean win right now.”',
+        '“Look at those macros lining up. Almost as sharp as me—almost.”',
+        '“Drink your water before I revoke your Special Grade license.”'
+      ],
+      lowProtein: '“Protein’s lagging behind. Don’t make me lecture you—grab a shake or yogurt bowl.”',
+      proteinHit: '“Boom. Protein locked in. Zero notes.”',
+      lowWater: '“Go chug a glass of water. Yes, right now.”',
+      workoutDone: '“Clean session! That boss HP bar is crying.”',
+      fastingActive: '“Fasting timer ticking like clockwork. Easy work.”',
+      bossLowHp: '“Finish it! One more hit and it’s stardust.”',
+      bossDefeated: '“Total blowout victory. You made that look way too easy.”'
+    },
+    calm: {
+      id: 'calm',
+      name: 'Calm Tactical',
+      badge: 'Focused & Grounded',
+      greeting: '“Steady focus, clear data. Let’s make today’s inputs count.”',
+      general: [
+        '“Small consistent inputs compound faster than sporadic intensity.”',
+        '“Protect your sleep, hit your protein floor, and let the trend line do the talking.”',
+        '“Every logged meal and rep sharpens your self-awareness.”'
+      ],
+      lowProtein: '“You still have room to close your protein target cleanly today.”',
+      proteinHit: '“Daily protein goal met — strong recovery foundation.”',
+      lowWater: '“Hydration is below pace; a 500 ml glass will bring you back on track.”',
+      workoutDone: '“Solid training session logged. Prioritize electrolytes and rest.”',
+      fastingActive: '“Fasting window progressing smoothly.”',
+      bossLowHp: '“Weekly milestone boss is nearly cleared—stay consistent.”',
+      bossDefeated: '“Weekly boss cleared! Great consistency across your habits.”'
+    }
+  };
+
+  /* ==================== WEEKLY BOSS ROSTER (WITH ARTWORK) ==================== */
+  const WEEKLY_BOSSES = [
+    {
+      id: 'boss_slump',
+      name: 'Slump-Grade Cursed Phantom',
+      grade: 'Grade 1 Curse',
+      element: 'Gravity & Inertia',
+      maxHp: 1100,
+      rewardYen: 300,
+      image: 'assets/boss-slump.jpg',
+      taunt: '“Why train or cook when scrolling on the couch feels so easy?”',
+      senseiQuip: '“Ugh, an inertia curse? Boring. Hit two sessions and your protein floor and I’ll let you vaporize it yourself.”',
+      defeatLine: 'Hollow Purple Finisher! Posture tall, energy electric, curse reduced to glittering dust.'
+    },
+    {
+      id: 'boss_eclipse',
+      name: 'Eclipse Void-Wraith',
+      grade: 'Semi-Special Grade',
+      element: 'Lunar Cravings & Drift',
+      maxHp: 1250,
+      rewardYen: 350,
+      image: 'assets/boss-eclipse.jpg',
+      taunt: '“Skip your water, stay up too late, forget your macros just once…”',
+      senseiQuip: '“Look at it hiding behind an eclipse. Keep your hydration and sleep sharp—it hates when you glow.”',
+      defeatLine: 'Moonlight Prism Shatter! Your consistency just turned its shadow realm into stardust.'
+    },
+    {
+      id: 'boss_chimera',
+      name: 'Celestial Spiral Chimera',
+      grade: 'Special Grade Trial',
+      element: 'Starlight Chaos',
+      maxHp: 1450,
+      rewardYen: 450,
+      image: 'assets/boss-chimera.jpg',
+      taunt: '“Let’s see if your discipline survives a full Special Grade domain.”',
+      senseiQuip: '“Now this one’s actually fun. Combine workouts, clean fuel, and recovery—show it why you’re untouchable.”',
+      defeatLine: 'Absolute Special Grade Triumph! Even Six Eyes had to smirk at how effortlessly you cleared that.'
+    }
+  ];
+
+  /* ==================== STARTER CHARACTER INSPIRATIONS & REMINDERS ==================== */
+  const STARTER_INSPIRATIONS = [
+    {
+      id: 'inspo_sensei',
+      name: 'Six-Eyes Mentor (Gojo Vibe)',
+      archetype: 'Effortless Confidence · Limitless',
+      image: 'assets/coach-sensei.jpg',
+      reminder: 'Move like you’re already the strongest in the room—calm breath, sharp focus, zero rushing.',
+      cue: 'Pre-Workout & Posture Check',
+      pinned: true
+    },
+    {
+      id: 'inspo_senshi',
+      name: 'Starlight Guardian (Senshi Vibe)',
+      archetype: 'Grace · Poise · Luminous Energy',
+      image: 'assets/inspo-senshi.jpg',
+      reminder: 'Hydrate, nourish with high-protein fuel, and protect your sleep like it’s your transformation ritual.',
+      cue: 'Morning & Evening Glow-Up',
+      pinned: false
+    }
+  ];
+
+  /* ==================== REWARD SHOP ITEMS ==================== */
+  const STARTER_REWARDS = [
+    { id: 'rew_matcha', name: 'Specialty Iced Matcha / Latte Run', cost: 250, icon: '🍵', note: 'Earned with pure consistency.' },
+    { id: 'rew_anime', name: 'Guilt-Free 2-Episode Anime Binge', cost: 200, icon: '✨', note: 'Cozy recovery session.' },
+    { id: 'rew_spa', name: 'Celestial Skincare & Sheet Mask Night', cost: 350, icon: '🌙', note: 'Full Special Grade glow-up ritual.' },
+    { id: 'rew_boba', name: 'Boba or Artisanal Bakery Treat', cost: 400, icon: '🧋', note: 'Savor every bite—zero guilt.' },
+    { id: 'rew_splurge', name: 'New Activewear / Beauty Upgrade ($25)', cost: 900, icon: '💎', note: 'Real-life trophy unlocked by boss clears.' }
   ];
 
   global.SPARKY_CATALOG = {
@@ -297,6 +431,10 @@
     FASTING_STAGES,
     MOOD_OPTIONS,
     CYCLE_SYMPTOMS,
-    SENSHI_QUOTES
+    SENSHI_QUOTES,
+    SENSEI_VOICES,
+    WEEKLY_BOSSES,
+    STARTER_INSPIRATIONS,
+    STARTER_REWARDS
   };
 })(window);

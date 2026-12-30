@@ -111,8 +111,16 @@
         apiKey: '',
         model: 'gemini-2.5-flash',
         customEndpoint: 'http://localhost:11434/v1/chat/completions',
-        shareContext: true
+        shareContext: true,
+        coachTone: 'velvet' // 'velvet' | 'tease' | 'calm'
       },
+      // Boss Domain, Character Inspirations & Reward Shop
+      yen: 150,
+      selectedBossId: null, // null = auto weekly rotation
+      claimedBossWeeks: {}, // { 'YYYY-MM-DD (monday)': bossId }
+      inspirations: JSON.parse(JSON.stringify(CATALOG.STARTER_INSPIRATIONS)),
+      rewards: JSON.parse(JSON.stringify(CATALOG.STARTER_REWARDS)),
+      redeemedRewards: [], // { id, name, cost, date }
       // Nutrition
       customFoods: [],
       recipes: JSON.parse(JSON.stringify(CATALOG.STARTER_RECIPES)),
@@ -543,8 +551,76 @@
     downloadFile(`sparky-senshi-nutrition-${toISODate()}.csv`, header + rows.join('\n'), 'text/csv');
   }
 
+  function getMondayISO(isoDate = toISODate()) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d, 12, 0, 0);
+    const day = dt.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return toISODate(dt);
+  }
+
+  function getWeeklyBossStatus(dateISO = toISODate()) {
+    const monday = getMondayISO(dateISO);
+    const weekDates = Array.from({ length: 7 }, (_, i) => shiftISODate(monday, i));
+    const weekSet = new Set(weekDates);
+
+    const bosses = CATALOG.WEEKLY_BOSSES;
+    const weekIdx = Math.abs(Math.floor(daysBetween('2026-01-05', monday) / 7)) % bosses.length;
+    const boss = (state.selectedBossId && bosses.find((b) => b.id === state.selectedBossId)) || bosses[weekIdx];
+
+    const t = state.profile.targets;
+    const hits = [];
+
+    // 1. Workouts this week (220 DMG each)
+    const weekWorkouts = state.workoutLogs.filter((w) => weekSet.has(w.date));
+    weekWorkouts.forEach((w) => {
+      hits.push({ date: w.date, source: `⚡ ${w.name}`, skill: 'Cursed Technique: Red', dmg: 220, color: 'cyan' });
+    });
+
+    // 2. Daily habits across the week
+    const activeMeds = state.medications.filter((m) => m.active !== false);
+    weekDates.forEach((d) => {
+      const { totals } = getDayNutrition(d);
+      if (totals.p >= (t.protein || 100) * 0.85) {
+        hits.push({ date: d, source: `Protein ${round0(totals.p)}g`, skill: 'Limitless Fuel Crit', dmg: 95, color: 'mint' });
+      }
+      if ((state.waterLogs[d] || 0) >= (t.waterMl || 2000) * 0.8) {
+        hits.push({ date: d, source: `Hydration ${state.waterLogs[d]}ml`, skill: 'Starlight Surge', dmg: 55, color: 'cyan' });
+      }
+      if (state.sleepLogs[d] && Number(state.sleepLogs[d].hours) >= 7) {
+        hits.push({ date: d, source: `Sleep ${state.sleepLogs[d].hours}h`, skill: 'Reverse Cursed Recovery', dmg: 50, color: 'violet' });
+      }
+      if (activeMeds.length > 0) {
+        const ml = state.medLogs[d] || {};
+        const allTaken = activeMeds.every((m) => ml[m.id] && ml[m.id].status === 'taken');
+        if (allTaken) {
+          hits.push({ date: d, source: 'All Meds Taken', skill: 'Silver Crystal Ward', dmg: 45, color: 'gold' });
+        }
+      }
+    });
+
+    // 3. Completed fasts this week (120 DMG each)
+    state.fastHistory.forEach((f) => {
+      const fd = toISODate(new Date(f.endedAt || f.startedAt));
+      if (weekSet.has(fd) && f.completed) {
+        hits.push({ date: fd, source: `${f.label} Fast`, skill: 'Void Discipline', dmg: 120, color: 'violet' });
+      }
+    });
+
+    hits.sort((a, b) => b.date.localeCompare(a.date));
+    const totalDmg = hits.reduce((a, b) => a + b.dmg, 0);
+    const currentHp = Math.max(0, boss.maxHp - totalDmg);
+    const hpPct = clamp((currentHp / Math.max(1, boss.maxHp)) * 100, 0, 100);
+    const defeated = currentHp <= 0;
+    const claimed = Boolean(state.claimedBossWeeks && state.claimedBossWeeks[monday]);
+
+    return { monday, weekDates, boss, hits, totalDmg, currentHp, hpPct, defeated, claimed };
+  }
+
   global.SparkyStore = {
     toISODate,
+    getMondayISO,
     shiftISODate,
     getPastDates,
     prettyDate,
@@ -567,6 +643,7 @@
     getDayNutrition,
     estimate1RM,
     getExercisePRs,
+    getWeeklyBossStatus,
     parseIngredientLine,
     searchOpenFoodFacts,
     exportJSON,

@@ -280,12 +280,12 @@
   ];
 
   const SENSHI_QUOTES = [
-    '“Relax, gorgeous—you’re already the strongest thing in this room. Let’s just make the silhouette impossible to ignore.”',
-    '“Oh, thinking about skipping protein? Bold move when my Six Eyes are literally watching your macro ring.”',
-    '“Hydrate for me, darling. Luminous skin and Special Grade poise don’t run on vibes alone.”',
-    '“Slow down that tempo. Anyone can rush—real Limitless energy makes restraint look devastating.”',
-    '“You showed up even on a low-energy day? Careful, Senshi… discipline like that is dangerously attractive.”',
-    '“Domain Expansion: Effortless Glow-Up. Log the meal, finish the set, and watch this week’s curse shatter.”'
+    '“Relax—you’re already the strongest in this room. Let’s just make the silhouette match.”',
+    '“Six Eyes don’t miss a single gram or a single rep. Keep stacking clean days.”',
+    '“Hydrate, hit your protein floor, and let Special Grade consistency do the work.”',
+    '“Slow down that tempo. Anyone can rush—real Limitless energy stays composed.”',
+    '“You showed up even on a low-energy day? That’s how real momentum is built.”',
+    '“Domain Expansion: Quiet Discipline. Log the meal, finish the set, shatter this week’s boss.”'
   ];
 
   /* ==================== SENSEI PERSONA VOICE LINES ==================== */
@@ -294,38 +294,66 @@
       id: 'velvet',
       name: 'Limitless',
       badge: 'Six Eyes · Limitless',
-      greeting: '“Miss me? Good. Let’s see how devastatingly good we’re making you feel today.”',
+      greeting: '“Back already? Good. Let’s see how effortlessly sharp we’re making today.”',
       general: [
-        '“Relax, gorgeous—you’re already the strongest thing in this room. Let’s just make the silhouette impossible to ignore.”',
-        '“My Six Eyes don’t miss a single gram or a single rep. Keep impressing me, Senshi.”',
-        '“Don’t look so stressed, darling. You’ve got infinite poise—now pour yourself some water and own the room.”',
+        '“Relax—you’re already the strongest in this room. Let’s just make the silhouette match.”',
+        '“Six Eyes don’t miss a single gram or a single rep. Keep impressing me, Senshi.”',
+        '“Unclench your jaw, drop your shoulders, drink your water. Poise is half the power.”',
         '“Careful… keeping a streak this clean is seriously unfair to everyone else.”',
-        '“Slow, controlled, unbothered. You look way too good to be rushing your recovery.”',
-        '“I’m not saying I’m your favorite distraction, but let’s hit your targets so you earn tonight’s reward.”'
+        '“Slow, controlled, unbothered. Real Special Grade energy never rushes a rep.”',
+        '“Hit your protein floor first, then do whatever you want with the rest of your calories.”',
+        '“You don’t need a perfect day—you just need one clean win right now.”',
+        '“Low energy isn’t an excuse to vanish; it’s a chance to show how clean your baseline is.”',
+        '“Every glass of water and every tracked meal chips another crack into this week’s boss.”',
+        '“Eight hours of sleep is basically Reverse Cursed Technique. Don’t skimp on recovery.”',
+        '“Look at your consistency stacking up quietly. That’s how transformations actually happen.”',
+        '“Pause at the top of the rep for two calm seconds—control beats momentum every time.”',
+        '“Check your posture right now. Crown tall, ribs soft, aura completely untouchable.”',
+        '“Fiber, protein, hydration—three quiet habits that make everything else look effortless.”',
+        '“Don’t overthink the whole week. Win this next meal, win this next set.”',
+        '“You logged in even when today got busy? Respect. Most people fold way before here.”',
+        '“Smooth tempo, steady breath, zero panic. Let everyone else wonder how you stay so composed.”',
+        '“If a craving hits late tonight, pair it with protein and zero guilt. Balance wins long-term.”',
+        '“Your future self is already thanking you for the habits you’re locking in tonight.”',
+        '“Treat your body like a Special Grade vessel—fuel it well, train it smart, let it rest.”',
+        '“One ten-minute walk or three clean sets still counts. Never underestimate momentum.”',
+        '“Numbers are just data, not judgment. Read the trend, adjust calmly, keep moving.”',
+        '“Hydration check: take four big sips right now before you scroll another inch.”',
+        '“Domain Expansion: Quiet Discipline. Show up cleanly today and claim your reward.”'
       ],
-      lowProtein: '“Still short on protein, sweetheart? Cute try. Go grab 30g+ for me—lean, effortless, no excuses.”',
-      proteinHit: '“Protein target crushed? Mm, look at you. That’s Special Grade discipline right there.”',
-      lowWater: '“Your hydration is looking a little tragic, darling. Drink 500 ml right now while I watch.”',
-      workoutDone: '“Post-workout glow looks ridiculously good on you. That boss didn’t even know what hit it.”',
-      fastingActive: '“Holding your fasting window this smoothly? Restraint really suits you, Senshi.”',
-      bossLowHp: '“Ooh, look at that curse trembling. One more clean move and we shatter its domain completely.”',
-      bossDefeated: '“Exorcised in pure starlight. Honestly? Watching you win never gets old. Go claim your treat.”'
+      lowProtein: '“Still short on protein today—grab 30g+ cleanly and watch your recovery jump.”',
+      proteinHit: '“Protein target locked in. That’s Special Grade discipline right there.”',
+      lowWater: '“Hydration is falling behind pace. Grab 500 ml right now while you’re thinking about it.”',
+      workoutDone: '“Post-workout glow looks sharp on you. That weekly boss didn’t stand a chance.”',
+      fastingActive: '“Holding your fasting window this smoothly? Quiet restraint really suits you.”',
+      bossLowHp: '“Look at that weekly curse trembling—one more clean habit and its domain shatters.”',
+      bossDefeated: '“Exorcised in pure starlight. Watching you win never gets old—go claim your bounty.”'
     },
     tease: {
       id: 'tease',
       name: 'Playful',
-      badge: 'Cheeky & Confident',
+      badge: 'Sharp & Confident',
       greeting: '“Alright, prodigy—show me what we’re working with today.”',
       general: [
-        '“Wait, you thought a little fatigue was going to stop you? Adorable. Let’s move.”',
+        '“Wait, you thought a little fatigue was going to stop you? Not a chance. Let’s move.”',
         '“Half-assing isn’t really our brand, is it? Give me one clean win right now.”',
         '“Look at those macros lining up. Almost as sharp as me—almost.”',
-        '“Drink your water before I revoke your Special Grade license.”'
+        '“Drink your water before I revoke your Special Grade license.”',
+        '“Ten minutes of movement beats zero minutes of overthinking. Pick a routine and go.”',
+        '“You’re one high-protein meal away from turning today into a highlight reel.”',
+        '“Posture check! Sit tall like you actually own the leaderboard.”',
+        '“Skip the all-or-nothing mindset—stack two solid habits and call it a victory.”',
+        '“The weekly boss is laughing right now. Go drop 220 DMG on its head.”',
+        '“Sleep is free performance enhancement. Go to bed on time tonight, prodigy.”',
+        '“Log the snack too—data works best when you don’t hide the plot twists.”',
+        '“That consistency streak is starting to look dangerously impressive.”',
+        '“Grab a glass of water, stretch your shoulders, and reset your focus.”',
+        '“Easy reps build confidence; controlled reps build strength. Lock in.”'
       ],
       lowProtein: '“Protein’s lagging behind. Don’t make me lecture you—grab a shake or yogurt bowl.”',
       proteinHit: '“Boom. Protein locked in. Zero notes.”',
       lowWater: '“Go chug a glass of water. Yes, right now.”',
-      workoutDone: '“Clean session! That boss HP bar is crying.”',
+      workoutDone: '“Clean session! That boss HP bar is hurting.”',
       fastingActive: '“Fasting timer ticking like clockwork. Easy work.”',
       bossLowHp: '“Finish it! One more hit and it’s stardust.”',
       bossDefeated: '“Total blowout victory. You made that look way too easy.”'
@@ -338,7 +366,16 @@
       general: [
         '“Small consistent inputs compound faster than sporadic intensity.”',
         '“Protect your sleep, hit your protein floor, and let the trend line do the talking.”',
-        '“Every logged meal and rep sharpens your self-awareness.”'
+        '“Every logged meal and rep sharpens your self-awareness.”',
+        '“Aim for 80% consistency across the month rather than 100% perfection for three days.”',
+        '“Hydration and electrolytes support both training output and afternoon focus.”',
+        '“Prioritize clean technique and controlled eccentrics over rushing through sets.”',
+        '“Review your 14-day averages rather than reacting to a single day’s scale fluctuation.”',
+        '“Pair carbohydrates around training windows and protein evenly across meals.”',
+        '“A short recovery walk or mobility session keeps momentum alive on rest days.”',
+        '“Consistent bedtimes improve appetite regulation, mood, and workout recovery.”',
+        '“Track objectively without judgment—awareness alone drives better choices.”',
+        '“Anchor one easy habit right now: water, meds, or planning your next meal.”'
       ],
       lowProtein: '“You still have room to close your protein target cleanly today.”',
       proteinHit: '“Daily protein goal met — strong recovery foundation.”',

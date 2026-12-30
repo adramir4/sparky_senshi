@@ -11,8 +11,6 @@
   const C = global.SparkyCharts;
   const CAT = global.SPARKY_CATALOG;
 
-  let dashQuipSeed = 0;
-
   function render(container, app) {
     const state = S.getState();
     const dateISO = app.getSelectedDate();
@@ -46,8 +44,9 @@
     const bossStatus = S.getWeeklyBossStatus(dateISO);
     const pinnedInspo = (state.inspirations || []).find((i) => i.pinned) || (state.inspirations || [])[0];
     const senseiLine = global.SparkyModules.coach
-      ? global.SparkyModules.coach.getContextualSenseiLine(state, dateISO, dashQuipSeed)
+      ? global.SparkyModules.coach.getContextualSenseiLine(state, dateISO)
       : CAT.SENSHI_QUOTES[0];
+    const hasAI = Boolean(state.aiConfig && (state.aiConfig.apiKey || state.aiConfig.provider === 'custom'));
     const toneName = (CAT.SENSEI_VOICES[(state.aiConfig && state.aiConfig.coachTone) || 'velvet'] || CAT.SENSEI_VOICES.velvet).badge;
 
     // Active Fast status
@@ -107,7 +106,7 @@
               <span class="card-eyebrow" style="margin:0;">✦ Sensei · ${S.escapeHtml(toneName)}</span>
               <div class="flex-wrap">
                 <button type="button" class="btn btn-xs btn-outline-gold" id="dash-speak-quip" title="Play voiceline">🔊</button>
-                <button type="button" class="btn btn-xs btn-ghost" id="dash-next-quip" title="Fresh Sensei line">↻ New Line</button>
+                <button type="button" class="btn btn-xs btn-ghost" id="dash-next-quip" title="Generate a fresh line">${hasAI ? '↻ AI Line' : '↻ New Line'}</button>
                 <button type="button" class="btn btn-xs btn-outline-violet" id="dash-open-coach">Chat ✦</button>
               </div>
             </div>
@@ -371,12 +370,10 @@
         global.SparkyModules.coach.speakText(senseiLine, e.currentTarget, app);
       }
     });
-    container.querySelector('#dash-next-quip').addEventListener('click', () => {
-      if (global.SparkyModules.coach && global.SparkyModules.coach.stopSpeaking) {
-        global.SparkyModules.coach.stopSpeaking();
+    container.querySelector('#dash-next-quip').addEventListener('click', (e) => {
+      if (global.SparkyModules.coach && global.SparkyModules.coach.generateFreshLine) {
+        global.SparkyModules.coach.generateFreshLine(dateISO, app, e.currentTarget);
       }
-      dashQuipSeed++;
-      render(container, app);
     });
     container.querySelector('#dash-open-coach').addEventListener('click', () => {
       global.SparkyModules.coach.setSubTab('sensei');

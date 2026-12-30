@@ -11,7 +11,10 @@
 
   let subTab = 'sensei'; // 'sensei' | 'boss' | 'inspo'
   let sending = false;
-  let lineSeed = 0;
+  let currentLine = '';
+  let currentLineIsAI = false;
+  let generatingLine = false;
+  const recentLines = [];
 
   // Gemini Native Audio / TTS state
   const GEMINI_VOICES = [
@@ -191,7 +194,7 @@
     return CAT.SENSEI_VOICES[id] || CAT.SENSEI_VOICES.velvet;
   }
 
-  function getContextualSenseiLine(state, dateISO, offset = 0) {
+  function pickRandomPresetLine(state, dateISO) {
     const v = getVoicePack(state);
     const { totals } = S.getDayNutrition(dateISO);
     const t = state.profile.targets;
@@ -200,16 +203,85 @@
     const todayWks = state.workoutLogs.filter((w) => w.date === dateISO);
 
     const pool = [...v.general];
-    if (boss.defeated) pool.unshift(v.bossDefeated);
-    else if (boss.hpPct <= 25) pool.unshift(v.bossLowHp);
-    if (todayWks.length > 0) pool.unshift(v.workoutDone);
-    if (state.activeFast) pool.unshift(v.fastingActive);
-    if (totals.p >= (t.protein || 120)) pool.unshift(v.proteinHit);
-    else if (totals.cal > 0 && (t.protein - totals.p) > 35) pool.unshift(v.lowProtein);
+    if (boss.defeated) pool.push(v.bossDefeated);
+    else if (boss.hpPct <= 25) pool.push(v.bossLowHp);
+    if (todayWks.length > 0) pool.push(v.workoutDone);
+    if (state.activeFast) pool.push(v.fastingActive);
+    if (totals.p >= (t.protein || 120)) pool.push(v.proteinHit);
+    else if (totals.cal > 0 && (t.protein - totals.p) > 35) pool.push(v.lowProtein);
     if (water < (t.waterMl || 2500) * 0.45) pool.push(v.lowWater);
 
-    const idx = Math.abs(offset) % pool.length;
-    return pool[idx];
+    const unseen = pool.filter((line) => !recentLines.includes(line));
+    const candidates = unseen.length ? unseen : pool.filter((l) => l !== currentLine);
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+    return chosen;
+  }
+
+  function rememberLine(line) {
+    currentLine = line;
+    recentLines.push(line);
+    if (recentLines.length > 14) recentLines.shift();
+  }
+
+  function getContextualSenseiLine(state, dateISO) {
+    if (!currentLine) {
+      rememberLine(pickRandomPresetLine(state, dateISO));
+      currentLineIsAI = false;
+    }
+    return currentLine;
+  }
+
+  async function generateFreshLine(dateISO, app, btnEl) {
+    if (generatingLine) return;
+    stopSpeaking();
+    const state = S.getState();
+    const cfg = state.aiConfig || {};
+    const hasAI = Boolean(cfg.apiKey) || cfg.provider === 'custom';
+
+    // Offline or no AI key configured -> instant random non-repeating pick from expanded pool
+    if (!hasAI) {
+      currentLineIsAI = false;
+      rememberLine(pickRandomPresetLine(state, dateISO));
+      app.renderAll();
+      return;
+    }
+
+    generatingLine = true;
+    const origLabel = btnEl ? btnEl.textContent : '';
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '✦ ...'; }
+
+    const angles = [
+      'a short punchy reminder about hydration or posture',
+      'a confident motivational line referencing their protein or nutrition pace',
+      'a playful nudge about crushing this week\'s boss fight',
+      'a calm check-in about sleep, recovery, or daily momentum',
+      'a short charismatic pep talk tailored to their current day'
+    ];
+    const angle = angles[Math.floor(Math.random() * angles.length)];
+    const avoidBlock = recentLines.length
+      ? `\nDo NOT repeat or closely paraphrase any of these recent lines:\n- ${recentLines.slice(-6).join('\n- ')}`
+      : '';
+    const prompt = `Give me ONE fresh, spoken-style coaching line (1 to 2 short sentences, max 28 words total) focusing on ${angle}. Plain text only — no markdown, no bullet points, no meal_json.${avoidBlock}`;
+
+    try {
+      const reply = await callAIProvider(prompt, dateISO, { stateless: true });
+      const cleaned = reply.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim().replace(/^["“]+|["”]+$/g, '');
+      if (cleaned) {
+        currentLineIsAI = true;
+        rememberLine(`“${cleaned}”`);
+      } else {
+        currentLineIsAI = false;
+        rememberLine(pickRandomPresetLine(state, dateISO));
+      }
+    } catch (err) {
+      currentLineIsAI = false;
+      rememberLine(pickRandomPresetLine(state, dateISO));
+      app.toast(`Offline line used (${err.message.slice(0, 60)})`);
+    } finally {
+      generatingLine = false;
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = origLabel; }
+      app.renderAll();
+    }
   }
 
   function buildContextSummary(dateISO) {
@@ -309,13 +381,13 @@
     ].join('\n');
   }
 
-  async function callAIProvider(prompt, dateISO) {
+  async function callAIProvider(prompt, dateISO, opts = {}) {
     const state = S.getState();
     const cfg = state.aiConfig;
     const systemPrompt = buildSystemPrompt(dateISO);
 
-    // Include recent multi-turn chat history (last 8 messages before the current prompt)
-    const prior = (state.chatHistory || []).slice(-9, -1);
+    // Include recent multi-turn chat history unless stateless single-line generation
+    const prior = opts.stateless ? [] : (state.chatHistory || []).slice(-9, -1);
 
     if (cfg.provider === 'gemini') {
       const model = cfg.model || 'gemini-3.8-flash';
@@ -410,7 +482,7 @@
     const v = getVoicePack(state);
     const hasKey = Boolean(cfg.apiKey) || cfg.provider === 'custom';
     const insights = buildOfflineInsights(dateISO);
-    const speechLine = getContextualSenseiLine(state, dateISO, lineSeed);
+    const speechLine = getContextualSenseiLine(state, dateISO);
 
     mount.innerHTML = `
       <!-- SENSEI PERSONA HERO -->
@@ -419,10 +491,10 @@
           <img src="assets/coach-sensei.jpg" alt="Sensei Coach" class="sensei-avatar sensei-avatar-lg" />
           <div style="flex:1;min-width:0;">
             <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
-              <span class="chip cyan">✦ ${S.escapeHtml(v.badge)}</span>
+              <span class="chip cyan">✦ ${S.escapeHtml(v.badge)}${currentLineIsAI ? ' · AI Live' : ''}</span>
               <div class="flex-wrap">
                 <button type="button" class="btn btn-xs btn-outline-gold" id="sensei-speak-line" title="Play voiceline with Gemini Native Audio">🔊 Speak</button>
-                <button type="button" class="btn btn-xs btn-outline-cyan" id="sensei-next-line">New Line ✦</button>
+                <button type="button" class="btn btn-xs btn-outline-cyan" id="sensei-next-line">${hasKey ? '✦ AI Line' : 'New Line ✦'}</button>
                 <button type="button" class="btn btn-xs btn-outline-violet" id="ai-cfg-btn">⚙ AI &amp; Voice</button>
               </div>
             </div>
@@ -506,10 +578,8 @@
       speakText(speechLine, e.currentTarget, app);
     });
 
-    mount.querySelector('#sensei-next-line').addEventListener('click', () => {
-      stopSpeaking();
-      lineSeed++;
-      renderSenseiTab(mount, app);
+    mount.querySelector('#sensei-next-line').addEventListener('click', (e) => {
+      generateFreshLine(dateISO, app, e.currentTarget);
     });
 
     mount.querySelectorAll('[data-speak-msg]').forEach((b) => {
@@ -523,6 +593,8 @@
       b.addEventListener('click', () => {
         S.getState().aiConfig.coachTone = b.dataset.tone;
         S.saveState();
+        currentLine = '';
+        currentLineIsAI = false;
         app.toast(`✦ Coach voice switched to ${CAT.SENSEI_VOICES[b.dataset.tone].name}`);
         app.renderAll();
       });
@@ -1127,6 +1199,7 @@
     setSubTab,
     openAIConfigModal,
     getContextualSenseiLine,
+    generateFreshLine,
     claimBossReward,
     speakText,
     stopSpeaking

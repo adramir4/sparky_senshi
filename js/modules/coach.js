@@ -126,14 +126,9 @@
       if (!audioUrl) {
         const useCustom = Boolean(customVoiceId);
         const speechConfig = useCustom
-          ? {
-              voiceConfig: { voice: customVoiceId },
-              ...(styleCue ? { style: styleCue } : {})
-            }
-          : {
-              voiceConfig: { prebuiltVoiceConfig: { voiceName } }
-            };
-        const promptText = (!useCustom && styleCue)
+          ? { voiceConfig: { voice: customVoiceId } }
+          : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
+        const promptText = styleCue
           ? `${styleCue}: "${clean}"`
           : clean;
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;

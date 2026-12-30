@@ -8,9 +8,12 @@
 
   const S = global.SparkyStore;
   const CAT = global.SPARKY_CATALOG;
+  const VAULT = global.SparkyVoiceVault;
 
-  let subTab = 'sensei'; // 'sensei' | 'boss' | 'inspo'
+  let subTab = 'sensei'; // 'sensei' | 'boss' | 'lines' | 'inspo'
+  let oneLinerFilter = 'all';
   let sending = false;
+  let preCaching = false;
   let currentLine = '';
   let currentLineIsAI = false;
   let generatingLine = false;
@@ -79,6 +82,72 @@
     }
   }
 
+  async function generateTTSBlob(rawText, overrideCfg = null) {
+    const clean = String(rawText || '')
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/[*_`#]/g, '')
+      .replace(/[“”"]/g, '')
+      .trim();
+    if (!clean) throw new Error('Empty text');
+
+    const cfg = { ...S.getState().aiConfig, ...(overrideCfg || {}) };
+    if (!cfg.apiKey) throw new Error('Add your Gemini API key in ⚙ AI & Voice first.');
+
+    const customVoiceId = (cfg.ttsCustomVoiceId || '').trim();
+    const ttsModel = (cfg.ttsModel || (customVoiceId ? 'gemini-3.8-flash-tts' : 'gemini-3.1-flash-tts-preview')).trim();
+    const voiceName = cfg.ttsVoice || 'Algieba';
+    const styleCue = (cfg.ttsStyle || '').trim();
+    const useCustom = Boolean(customVoiceId);
+    const speechConfig = useCustom
+      ? { voiceConfig: { voice: customVoiceId } }
+      : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
+    const promptText = styleCue ? `${styleCue}: "${clean}"` : clean;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig }
+      })
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Gemini TTS ${res.status}: ${err.slice(0, 140)}`);
+    }
+    const data = await res.json();
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const audioPart = parts.find((p) => p.inlineData && p.inlineData.data);
+    if (!audioPart) throw new Error('No audio returned — check your TTS Model ID in ⚙ AI & Voice.');
+
+    const mime = audioPart.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000';
+    const rawBytes = base64ToUint8Array(audioPart.inlineData.data);
+    let blob;
+    if (/pcm|l16/i.test(mime)) {
+      const rateMatch = mime.match(/rate=(\d+)/i);
+      const rate = rateMatch ? Number(rateMatch[1]) : 24000;
+      blob = pcmToWavBlob(rawBytes, rate, 1, 16);
+    } else {
+      blob = new Blob([rawBytes], { type: mime });
+    }
+    return { blob, voiceLabel: customVoiceId || voiceName, ttsModel, styleCue, clean };
+  }
+
+  async function playAudioUrl(audioUrl, btnEl, app) {
+    const audio = new Audio(audioUrl);
+    activeAudio = audio;
+    if (btnEl) {
+      btnEl.textContent = '⏹';
+      btnEl.disabled = false;
+    }
+    audio.onended = () => stopSpeaking();
+    audio.onerror = () => {
+      stopSpeaking();
+      app.toast('Could not play audio.');
+    };
+    await audio.play();
+  }
+
   async function speakText(rawText, btnEl, app, overrideCfg = null) {
     const clean = String(rawText || '')
       .replace(/```[\s\S]*?```/g, '')
@@ -87,7 +156,6 @@
       .trim();
     if (!clean) return;
 
-    // Toggle stop if clicking the currently playing button
     if (btnEl && activeSpeakBtn === btnEl && activeAudio) {
       stopSpeaking();
       return;
@@ -102,7 +170,6 @@
       activeSpeakBtn = btnEl;
     }
 
-    // Fallback to browser SpeechSynthesis if no Gemini API key is configured
     if (!cfg.apiKey) {
       if (window.speechSynthesis) {
         const utt = new SpeechSynthesisUtterance(clean);
@@ -110,10 +177,10 @@
         utt.onerror = () => stopSpeaking();
         if (btnEl) { btnEl.textContent = '⏹'; btnEl.disabled = false; }
         window.speechSynthesis.speak(utt);
-        app.toast('Using device voice (add Gemini API key in ⚙ AI Setup for Gemini Native Audio).');
+        app.toast('Using device voice (add Gemini API key in ⚙ AI & Voice for Gemini Native Audio).');
       } else {
         stopSpeaking();
-        app.toast('Add your Gemini API key in ⚙ AI Setup to enable Gemini Native Audio.');
+        app.toast('Add your Gemini API key in ⚙ AI & Voice to enable Gemini Native Audio.');
       }
       return;
     }
@@ -127,63 +194,62 @@
     try {
       let audioUrl = audioCache.get(cacheKey);
       if (!audioUrl) {
-        const useCustom = Boolean(customVoiceId);
-        const speechConfig = useCustom
-          ? { voiceConfig: { voice: customVoiceId } }
-          : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
-        const promptText = styleCue
-          ? `${styleCue}: "${clean}"`
-          : clean;
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: promptText }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig
-            }
-          })
-        });
-        if (!res.ok) {
-          const err = await res.text();
-          throw new Error(`Gemini TTS ${res.status}: ${err.slice(0, 140)}`);
-        }
-        const data = await res.json();
-        const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-        const audioPart = parts.find((p) => p.inlineData && p.inlineData.data);
-        if (!audioPart) throw new Error('No audio returned — check your TTS Model ID in ⚙ AI Setup.');
-
-        const mime = audioPart.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000';
-        const rawBytes = base64ToUint8Array(audioPart.inlineData.data);
-        let blob;
-        if (/pcm|l16/i.test(mime)) {
-          const rateMatch = mime.match(/rate=(\d+)/i);
-          const rate = rateMatch ? Number(rateMatch[1]) : 24000;
-          blob = pcmToWavBlob(rawBytes, rate, 1, 16);
-        } else {
-          blob = new Blob([rawBytes], { type: mime });
-        }
+        const { blob } = await generateTTSBlob(clean, overrideCfg);
         audioUrl = URL.createObjectURL(blob);
         audioCache.set(cacheKey, audioUrl);
       }
-
-      const audio = new Audio(audioUrl);
-      activeAudio = audio;
-      if (btnEl) {
-        btnEl.textContent = '⏹';
-        btnEl.disabled = false;
-      }
-      audio.onended = () => stopSpeaking();
-      audio.onerror = () => {
-        stopSpeaking();
-        app.toast('Could not play generated audio.');
-      };
-      await audio.play();
+      await playAudioUrl(audioUrl, btnEl, app);
     } catch (err) {
       stopSpeaking();
       app.toast(`⚠ ${err.message}`);
+    }
+  }
+
+  /* Play a saved One-Liner: uses persistent IndexedDB cache (0 tokens!) first */
+  async function playOneLiner(lineObj, btnEl, app, opts = {}) {
+    if (!lineObj || !lineObj.text) return;
+    if (btnEl && activeSpeakBtn === btnEl && activeAudio) {
+      stopSpeaking();
+      return;
+    }
+    stopSpeaking();
+
+    const allowGenerate = opts.allowGenerate !== false;
+    const forceRegen = Boolean(opts.forceRegen);
+
+    if (btnEl) {
+      btnEl.dataset.origLabel = btnEl.dataset.origLabel || btnEl.textContent;
+      activeSpeakBtn = btnEl;
+    }
+
+    try {
+      let cachedUrl = (!forceRegen && VAULT) ? await VAULT.getAudioUrl(lineObj.id) : null;
+      if (cachedUrl) {
+        await playAudioUrl(cachedUrl, btnEl, app);
+        return;
+      }
+
+      if (!allowGenerate) {
+        if (opts.silentIfUncached) { activeSpeakBtn = null; return; }
+        activeSpeakBtn = null;
+        return;
+      }
+
+      const cfg = S.getState().aiConfig || {};
+      if (!cfg.apiKey) {
+        activeSpeakBtn = null;
+        await speakText(lineObj.text, btnEl, app);
+        return;
+      }
+
+      if (btnEl) { btnEl.textContent = '⏳'; btnEl.disabled = true; }
+      const { blob, voiceLabel } = await generateTTSBlob(lineObj.text);
+      const savedUrl = VAULT ? await VAULT.saveBlob(lineObj.id, blob, { voice: voiceLabel }) : URL.createObjectURL(blob);
+      await playAudioUrl(savedUrl, btnEl, app);
+      if (opts.onCached) opts.onCached();
+    } catch (err) {
+      stopSpeaking();
+      if (!opts.silentIfUncached) app.toast(`⚠ ${err.message}`);
     }
   }
 
@@ -453,13 +519,14 @@
     return null;
   }
 
-  /* ==================== MAIN RENDER WITH 3 SUB-TABS ==================== */
+  /* ==================== MAIN RENDER WITH 4 SUB-TABS ==================== */
   function render(container, app) {
     container.innerHTML = `
       <div class="segmented">
-        <button type="button" class="seg-btn ${subTab === 'sensei' ? 'active' : ''}" data-sub="sensei">✦ Sensei Coach</button>
-        <button type="button" class="seg-btn ${subTab === 'boss' ? 'active' : ''}" data-sub="boss">⚔ Boss Domain</button>
-        <button type="button" class="seg-btn ${subTab === 'inspo' ? 'active' : ''}" data-sub="inspo">★ Inspo &amp; Reminders</button>
+        <button type="button" class="seg-btn ${subTab === 'sensei' ? 'active' : ''}" data-sub="sensei">✦ Coach</button>
+        <button type="button" class="seg-btn ${subTab === 'boss' ? 'active' : ''}" data-sub="boss">⚔ Boss</button>
+        <button type="button" class="seg-btn ${subTab === 'lines' ? 'active' : ''}" data-sub="lines">🎙 Lines</button>
+        <button type="button" class="seg-btn ${subTab === 'inspo' ? 'active' : ''}" data-sub="inspo">★ Inspo</button>
       </div>
       <div id="coach-subview" class="list-stack" style="gap:14px;"></div>
     `;
@@ -471,6 +538,7 @@
     const mount = container.querySelector('#coach-subview');
     if (subTab === 'sensei') renderSenseiTab(mount, app);
     else if (subTab === 'boss') renderBossDomainTab(mount, app);
+    else if (subTab === 'lines') renderOneLinersTab(mount, app);
     else renderInspoTab(mount, app);
   }
 
@@ -494,6 +562,7 @@
               <span class="chip cyan">✦ ${S.escapeHtml(v.badge)}${currentLineIsAI ? ' · AI Live' : ''}</span>
               <div class="flex-wrap">
                 <button type="button" class="btn btn-xs btn-outline-gold" id="sensei-speak-line" title="Play voiceline with Gemini Native Audio">🔊 Speak</button>
+                <button type="button" class="btn btn-xs btn-ghost" id="sensei-save-line" title="Save to One-Liners Vault">★ Save</button>
                 <button type="button" class="btn btn-xs btn-outline-cyan" id="sensei-next-line">${hasKey ? '✦ AI Line' : 'New Line ✦'}</button>
                 <button type="button" class="btn btn-xs btn-outline-violet" id="ai-cfg-btn">⚙ AI &amp; Voice</button>
               </div>
@@ -578,6 +647,10 @@
       speakText(speechLine, e.currentTarget, app);
     });
 
+    mount.querySelector('#sensei-save-line').addEventListener('click', () => {
+      openSaveOneLinerModal(speechLine, app);
+    });
+
     mount.querySelector('#sensei-next-line').addEventListener('click', (e) => {
       generateFreshLine(dateISO, app, e.currentTarget);
     });
@@ -658,7 +731,7 @@
         } else {
           st.chatHistory.push({
             id: S.uid('msg'), role: 'assistant', ts: Date.now(),
-            text: `Cute attempt, gorgeous—you haven't plugged in an AI key yet. Tap "⚙ AI Setup" above for live Gemini/OpenAI banter, or type foods like "2 eggs, 150g cooked rice" and I'll parse them offline for you.`
+            text: `You haven't connected an AI key yet. Tap "⚙ AI & Voice" above for live Gemini/OpenAI coaching, or type foods like "2 eggs, 150g cooked rice" to parse them offline.`
           });
         }
         S.saveState();
@@ -694,6 +767,7 @@
     app.playBeep(880, 0.22);
     app.toast(`✦ Hollow Purple Finisher! Claimed +¥${status.boss.rewardYen}!`);
     app.renderAll();
+    app.triggerMilestone('boss_defeated', dateISO, { force: true });
   }
 
   function renderBossDomainTab(mount, app) {
@@ -1193,15 +1267,277 @@
     });
   }
 
+  /* ==================== SUB-TAB 3: SAVED ONE-LINERS & VOICE CACHE ==================== */
+  function openSaveOneLinerModal(prefillText = '', app, defaultEvent = 'hype') {
+    const cleanPrefill = String(prefillText || '').replace(/^["“]+|["”]+$/g, '').trim();
+    const events = CAT.ONE_LINER_EVENTS || [];
+    app.openModal('Save One-Liner to Voice Vault', `
+      <form id="ol-save-form">
+        <div class="field">
+          <label>Milestone / Trigger Event</label>
+          <select class="select" id="ol-ev">
+            ${events.map((ev) => `<option value="${ev.id}" ${ev.id === defaultEvent ? 'selected' : ''}>${ev.icon} ${ev.label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>One-Liner Text</label>
+          <textarea class="textarea" id="ol-txt" style="min-height:80px;" placeholder="Write a crisp spoken one-liner..." required>${S.escapeHtml(cleanPrefill)}</textarea>
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="ol-cache-now" ${S.getState().aiConfig.apiKey ? 'checked' : ''} />
+            Generate &amp; cache Gemini voice audio now (replays forever at 0 tokens)
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="ol-submit-btn">Save One-Liner</button>
+      </form>
+    `);
+
+    document.getElementById('ol-save-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = document.getElementById('ol-txt').value.trim();
+      if (!text) return;
+      const ev = document.getElementById('ol-ev').value;
+      const cacheNow = document.getElementById('ol-cache-now').checked;
+      const item = { id: S.uid('ol'), event: ev, text };
+      const st = S.getState();
+      st.oneLiners = st.oneLiners || [];
+      st.oneLiners.unshift(item);
+      S.saveState();
+
+      if (cacheNow && st.aiConfig.apiKey) {
+        const subBtn = document.getElementById('ol-submit-btn');
+        subBtn.disabled = true;
+        subBtn.textContent = '⏳ Caching Gemini Voice...';
+        try {
+          const { blob, voiceLabel } = await generateTTSBlob(item.text);
+          if (VAULT) await VAULT.saveBlob(item.id, blob, { voice: voiceLabel });
+          app.toast('✦ Saved one-liner + cached offline voice!');
+        } catch (err) {
+          app.toast(`Saved text (voice cache skipped: ${err.message.slice(0, 60)})`);
+        }
+      } else {
+        app.toast('★ Saved one-liner to Vault!');
+      }
+      app.closeModal();
+      app.renderAll();
+    });
+  }
+
+  async function renderOneLinersTab(mount, app) {
+    const state = S.getState();
+    const lines = state.oneLiners || [];
+    const events = CAT.ONE_LINER_EVENTS || [];
+    const metaMap = VAULT ? await VAULT.listCachedMeta() : {};
+    const cachedCount = lines.filter((l) => Boolean(metaMap[l.id])).length;
+    const totalBytes = lines.reduce((acc, l) => acc + ((metaMap[l.id] && metaMap[l.id].size) || 0), 0);
+    const sizeLabel = totalBytes >= 1048576 ? `${(totalBytes / 1048576).toFixed(2)} MB` : `${Math.round(totalBytes / 1024)} KB`;
+
+    const filtered = oneLinerFilter === 'all' ? lines : lines.filter((l) => l.event === oneLinerFilter);
+    const hasKey = Boolean(state.aiConfig && state.aiConfig.apiKey);
+
+    mount.innerHTML = `
+      <div class="card card-hero">
+        <div class="card-header">
+          <div>
+            <div class="card-eyebrow gold">🎙 Milestone One-Liners &amp; Offline Voice Cache</div>
+            <h2 class="card-title">${cachedCount} / ${lines.length} Voicelines Cached (${sizeLabel})</h2>
+            <p class="card-subtitle">Cached audio plays automatically when you finish workouts, hit protein/water, defeat bosses, or complete a full day — using <strong>0 API tokens</strong> on every replay.</p>
+          </div>
+        </div>
+
+        <div class="flex-wrap mb-12">
+          <button type="button" class="btn btn-sm btn-primary" id="ol-add-btn">+ Add One-Liner</button>
+          <button type="button" class="btn btn-sm btn-outline-violet" id="ol-ai-gen-btn" ${hasKey ? '' : 'title="Add Gemini API key in ⚙ AI & Voice"'}>✦ AI Write 3 Lines</button>
+          <button type="button" class="btn btn-sm btn-outline-gold" id="ol-precache-btn" ${preCaching ? 'disabled' : ''}>${preCaching ? '⏳ Caching...' : '⚡ Pre-Cache All Audio'}</button>
+          ${cachedCount > 0 ? `<button type="button" class="btn btn-sm btn-danger" id="ol-clear-cache-btn">Clear Audio Cache</button>` : ''}
+        </div>
+
+        <label class="small muted" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <input type="checkbox" id="ol-autoplay-chk" ${state.oneLinerAutoPlay !== false ? 'checked' : ''} />
+          Auto-play cached voice audio when milestones trigger (never spends tokens on uncached lines)
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="flex-wrap mb-12">
+          <button type="button" class="tag-toggle ${oneLinerFilter === 'all' ? 'active' : ''}" data-ol-filter="all">All (${lines.length})</button>
+          ${events.map((ev) => {
+            const cnt = lines.filter((l) => l.event === ev.id).length;
+            return `<button type="button" class="tag-toggle ${oneLinerFilter === ev.id ? 'active' : ''}" data-ol-filter="${ev.id}">${ev.icon} ${ev.label} (${cnt})</button>`;
+          }).join('')}
+        </div>
+
+        ${filtered.length ? `
+          <div class="list-stack">
+            ${filtered.map((item) => {
+              const ev = events.find((e) => e.id === item.event) || { icon: '✦', label: item.event, color: 'cyan' };
+              const cached = metaMap[item.id];
+              return `
+                <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+                  <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+                    <div class="flex-wrap">
+                      <span class="chip ${ev.color}">${ev.icon} ${S.escapeHtml(ev.label)}</span>
+                      <span class="chip ${cached ? 'mint' : ''}">${cached ? `Cached ✓ (${Math.round(cached.size / 1024)} KB)` : 'Not Cached'}</span>
+                    </div>
+                    <div class="flex-wrap">
+                      <button type="button" class="btn btn-xs btn-outline-gold" data-ol-play="${item.id}" title="${cached ? 'Play cached audio (0 tokens)' : 'Generate & cache audio'}">🔊 Play</button>
+                      ${cached ? `<button type="button" class="btn btn-xs btn-ghost" data-ol-regen="${item.id}" title="Re-record with current voice">↻ Regen</button>` : ''}
+                      <button type="button" class="btn btn-xs btn-outline-cyan" data-ol-test="${item.id}" title="Preview milestone celebration">🎉 Test</button>
+                      <button type="button" class="btn btn-xs btn-danger" data-ol-del="${item.id}">✕</button>
+                    </div>
+                  </div>
+                  <p class="sensei-speech" style="margin:0;">“${S.escapeHtml(item.text)}”</p>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `<div class="empty-state">No one-liners for this milestone yet — tap "+ Add One-Liner" or "✦ AI Write 3 Lines"!</div>`}
+      </div>
+    `;
+
+    mount.querySelector('#ol-add-btn').addEventListener('click', () => {
+      openSaveOneLinerModal('', app, oneLinerFilter === 'all' ? 'workout_complete' : oneLinerFilter);
+    });
+
+    mount.querySelector('#ol-autoplay-chk').addEventListener('change', (e) => {
+      S.getState().oneLinerAutoPlay = e.target.checked;
+      S.saveState();
+      app.toast(e.target.checked ? '🔊 Milestone auto-play enabled (cached audio only)' : 'Milestone auto-play paused');
+    });
+
+    mount.querySelectorAll('[data-ol-filter]').forEach((b) => {
+      b.addEventListener('click', () => {
+        oneLinerFilter = b.dataset.olFilter;
+        renderOneLinersTab(mount, app);
+      });
+    });
+
+    mount.querySelector('#ol-ai-gen-btn').addEventListener('click', async (e) => {
+      if (!hasKey) { app.toast('Add your Gemini API key in ⚙ AI & Voice first.'); return; }
+      const targetEv = oneLinerFilter === 'all' ? 'workout_complete' : oneLinerFilter;
+      const evMeta = events.find((x) => x.id === targetEv) || { label: targetEv };
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = '✦ Writing...';
+      try {
+        const prompt = `Write 3 distinct, punchy spoken celebration one-liners (each 1 short sentence, max 20 words, no quotes, no numbering, one per line) for the fitness milestone: "${evMeta.label}". Plain text only.`;
+        const reply = await callAIProvider(prompt, app.getSelectedDate(), { stateless: true });
+        const newLines = reply.split('\n')
+          .map((l) => l.replace(/^\s*(?:\d+[\.\)]\s*|[-*•]\s*)/, '').replace(/^["“]+|["”]+$/g, '').trim())
+          .filter((l) => l.length >= 8)
+          .slice(0, 3);
+        if (!newLines.length) throw new Error('No lines parsed');
+        const st = S.getState();
+        st.oneLiners = st.oneLiners || [];
+        newLines.reverse().forEach((txt) => st.oneLiners.unshift({ id: S.uid('ol'), event: targetEv, text: txt }));
+        S.saveState();
+        app.toast(`✦ Added ${newLines.length} new "${evMeta.label}" one-liners!`);
+        renderOneLinersTab(mount, app);
+      } catch (err) {
+        app.toast(`⚠ ${err.message}`);
+        btn.disabled = false;
+        btn.textContent = '✦ AI Write 3 Lines';
+      }
+    });
+
+    mount.querySelector('#ol-precache-btn').addEventListener('click', async (e) => {
+      if (!hasKey) { app.toast('Add your Gemini API key in ⚙ AI & Voice first.'); return; }
+      const uncached = filtered.filter((l) => !metaMap[l.id]);
+      if (!uncached.length) { app.toast('All visible one-liners are already cached offline ✓'); return; }
+      preCaching = true;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      let done = 0;
+      let failed = 0;
+      for (const item of uncached) {
+        btn.textContent = `⏳ Caching ${done + 1}/${uncached.length}...`;
+        try {
+          const { blob, voiceLabel } = await generateTTSBlob(item.text);
+          if (VAULT) await VAULT.saveBlob(item.id, blob, { voice: voiceLabel });
+          done++;
+        } catch (_) {
+          failed++;
+        }
+      }
+      preCaching = false;
+      app.toast(failed ? `Cached ${done} voicelines (${failed} skipped — check rate limit/model).` : `⚡ Cached ${done} voicelines offline! Zero tokens on future replays.`);
+      renderOneLinersTab(mount, app);
+    });
+
+    const clearCacheBtn = mount.querySelector('#ol-clear-cache-btn');
+    if (clearCacheBtn) {
+      clearCacheBtn.addEventListener('click', async () => {
+        if (!confirm('Clear cached audio files? Your saved one-liner text stays intact.')) return;
+        if (VAULT) await VAULT.clearAll();
+        app.toast('Cleared cached voice audio');
+        renderOneLinersTab(mount, app);
+      });
+    }
+
+    mount.querySelectorAll('[data-ol-play]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = lines.find((x) => x.id === b.dataset.olPlay);
+        if (item) {
+          playOneLiner(item, b, app, {
+            allowGenerate: true,
+            onCached: () => renderOneLinersTab(mount, app)
+          });
+        }
+      });
+    });
+
+    mount.querySelectorAll('[data-ol-regen]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = lines.find((x) => x.id === b.dataset.olRegen);
+        if (item) {
+          playOneLiner(item, b, app, {
+            allowGenerate: true,
+            forceRegen: true,
+            onCached: () => renderOneLinersTab(mount, app)
+          });
+        }
+      });
+    });
+
+    mount.querySelectorAll('[data-ol-test]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = lines.find((x) => x.id === b.dataset.olTest);
+        if (item) {
+          // Force trigger this exact one-liner's celebration banner
+          const st = S.getState();
+          const saved = st.oneLiners;
+          st.oneLiners = [item];
+          app.triggerMilestone(item.event, app.getSelectedDate(), { force: true });
+          st.oneLiners = saved;
+        }
+      });
+    });
+
+    mount.querySelectorAll('[data-ol-del]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const id = b.dataset.olDel;
+        const st = S.getState();
+        st.oneLiners = (st.oneLiners || []).filter((x) => x.id !== id);
+        S.saveState();
+        if (VAULT) await VAULT.deleteBlob(id);
+        app.toast('One-liner deleted');
+        renderOneLinersTab(mount, app);
+      });
+    });
+  }
+
   global.SparkyModules = global.SparkyModules || {};
   global.SparkyModules.coach = {
     render,
     setSubTab,
     openAIConfigModal,
+    openSaveOneLinerModal,
     getContextualSenseiLine,
     generateFreshLine,
     claimBossReward,
     speakText,
+    playOneLiner,
     stopSpeaking
   };
 })(window);

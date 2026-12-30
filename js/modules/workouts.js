@@ -315,6 +315,11 @@
       app.toast(newPRCount > 0 ? `🏆 Workout saved with ${newPRCount} new PR(s)!` : '⚡ Workout saved to history!');
       subTab = 'history';
       app.renderAll();
+      if (!app.triggerMilestone('workout_complete', app.getSelectedDate(), { force: true })) {
+        app.checkDailyMilestones(app.getSelectedDate());
+      } else {
+        app.checkDailyMilestones(app.getSelectedDate());
+      }
     });
   }
 

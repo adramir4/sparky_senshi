@@ -458,6 +458,31 @@
     { id: 'rew_splurge', name: 'New Activewear / Beauty Upgrade ($25)', cost: 900, icon: '💎', note: 'Real-life trophy unlocked by boss clears.' }
   ];
 
+  /* ==================== MILESTONE ONE-LINER EVENTS & STARTERS ==================== */
+  const ONE_LINER_EVENTS = [
+    { id: 'workout_complete', label: 'Workout Complete', icon: '⚡', color: 'cyan' },
+    { id: 'boss_defeated', label: 'Boss Defeated', icon: '⚔', color: 'crimson' },
+    { id: 'complete_day', label: 'Complete Day', icon: '🌟', color: 'gold' },
+    { id: 'protein_hit', label: 'Protein Goal Hit', icon: '🥩', color: 'mint' },
+    { id: 'water_hit', label: 'Hydration Goal', icon: '💧', color: 'cyan' },
+    { id: 'fast_complete', label: 'Fast Completed', icon: '🌙', color: 'violet' },
+    { id: 'meds_all_done', label: 'All Meds Taken', icon: '💊', color: 'mint' },
+    { id: 'hype', label: 'Anytime Hype', icon: '✦', color: 'violet' }
+  ];
+
+  const STARTER_ONE_LINERS = [
+    { id: 'ol_wk_1', event: 'workout_complete', text: 'Clean session locked in. That weekly boss just felt the shockwave.' },
+    { id: 'ol_wk_2', event: 'workout_complete', text: 'Every set finished with poise. Hydrate, refuel, and enjoy that glow.' },
+    { id: 'ol_boss_1', event: 'boss_defeated', text: 'Domain shattered. You made exorcising that weekly curse look effortless.' },
+    { id: 'ol_boss_2', event: 'boss_defeated', text: 'Zero HP left—pure starlight victory. Go claim your reward guilt-free.' },
+    { id: 'ol_day_1', event: 'complete_day', text: 'Full day cleared—fuel, hydration, and focus all aligned. Special Grade consistency.' },
+    { id: 'ol_pro_1', event: 'protein_hit', text: 'Protein target locked in. Recovery mode officially activated.' },
+    { id: 'ol_wat_1', event: 'water_hit', text: 'Hydration goal cleared. Crisp energy and clear focus from here on out.' },
+    { id: 'ol_fast_1', event: 'fast_complete', text: 'Fasting window completed right on schedule. Quiet discipline looks sharp on you.' },
+    { id: 'ol_med_1', event: 'meds_all_done', text: 'Every daily supplement checked off. The small routines always win.' },
+    { id: 'ol_hype_1', event: 'hype', text: 'Crown tall, shoulders relaxed—you are already the strongest in this room.' }
+  ];
+
   global.SPARKY_CATALOG = {
     FOODS_DB,
     STARTER_RECIPES,
@@ -472,6 +497,8 @@
     SENSEI_VOICES,
     WEEKLY_BOSSES,
     STARTER_INSPIRATIONS,
-    STARTER_REWARDS
+    STARTER_REWARDS,
+    ONE_LINER_EVENTS,
+    STARTER_ONE_LINERS
   };
 })(window);

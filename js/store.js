@@ -119,13 +119,16 @@
         ttsCustomVoiceId: '', // Private localStorage-only Gemini custom voice_... or voicekey_...
         ttsStyle: ''         // Private localStorage-only voice delivery direction
       },
-      // Boss Domain, Character Inspirations & Reward Shop
+      // Boss Domain, Character Inspirations, One-Liners & Reward Shop
       yen: 150,
       selectedBossId: null, // null = auto weekly rotation
       claimedBossWeeks: {}, // { 'YYYY-MM-DD (monday)': bossId }
       inspirations: JSON.parse(JSON.stringify(CATALOG.STARTER_INSPIRATIONS)),
       rewards: JSON.parse(JSON.stringify(CATALOG.STARTER_REWARDS)),
       redeemedRewards: [], // { id, name, cost, date }
+      oneLiners: JSON.parse(JSON.stringify(CATALOG.STARTER_ONE_LINERS)),
+      oneLinerAutoPlay: true, // Auto-play cached IndexedDB audio (0 tokens) on milestones
+      triggeredMilestones: {}, // { 'YYYY-MM-DD': { protein_hit: true, water_hit: true, ... } }
       // Nutrition
       customFoods: [],
       recipes: JSON.parse(JSON.stringify(CATALOG.STARTER_RECIPES)),

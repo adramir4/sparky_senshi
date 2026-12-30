@@ -10,6 +10,7 @@
   let activeTab = 'dashboard';
   let selectedDate = S.toISODate();
   let toastTimer = null;
+  let milestoneTimer = null;
 
   // Rest timer state
   let restRemaining = 0;
@@ -54,6 +55,99 @@
     el.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+  }
+
+  function showMilestoneBanner(eventId, lineObj) {
+    const el = document.getElementById('milestone-toast');
+    if (!el || !lineObj) return;
+    const evMeta = (global.SPARKY_CATALOG.ONE_LINER_EVENTS || []).find((e) => e.id === eventId) || { icon: '✦', label: 'Milestone', color: 'cyan' };
+    el.innerHTML = `
+      <div class="milestone-toast-row">
+        <img src="assets/coach-sensei.jpg" alt="Coach" class="milestone-avatar" />
+        <div style="flex:1;min-width:0;">
+          <div class="flex-between" style="gap:6px;">
+            <span class="chip ${evMeta.color}">${evMeta.icon} ${S.escapeHtml(evMeta.label)}</span>
+            <div class="flex-wrap">
+              <button type="button" class="btn btn-xs btn-outline-gold" id="mt-play-btn" title="Play voiceline">🔊</button>
+              <button type="button" class="btn btn-xs btn-ghost" id="mt-close-btn" aria-label="Dismiss">✕</button>
+            </div>
+          </div>
+          <p class="sensei-speech" style="margin-top:5px;font-size:13px;">“${S.escapeHtml(lineObj.text)}”</p>
+        </div>
+      </div>
+    `;
+    el.classList.remove('hidden');
+    clearTimeout(milestoneTimer);
+    milestoneTimer = setTimeout(() => el.classList.add('hidden'), 9000);
+
+    const closeBtn = document.getElementById('mt-close-btn');
+    if (closeBtn) closeBtn.addEventListener('click', () => {
+      clearTimeout(milestoneTimer);
+      el.classList.add('hidden');
+    });
+
+    const playBtn = document.getElementById('mt-play-btn');
+    const coachMod = global.SparkyModules && global.SparkyModules.coach;
+    if (playBtn && coachMod && coachMod.playOneLiner) {
+      playBtn.addEventListener('click', () => {
+        clearTimeout(milestoneTimer);
+        coachMod.playOneLiner(lineObj, playBtn, app, { allowGenerate: true });
+      });
+      // Auto-play ONLY if cached in IndexedDB (0 tokens spent!)
+      if (S.getState().oneLinerAutoPlay !== false) {
+        coachMod.playOneLiner(lineObj, playBtn, app, { allowGenerate: false, silentIfUncached: true });
+      }
+    }
+  }
+
+  function triggerMilestone(eventId, dateISO = selectedDate, opts = {}) {
+    const state = S.getState();
+    const list = (state.oneLiners || []).filter((l) => l.event === eventId);
+    if (!list.length) return false;
+
+    if (!opts.force) {
+      state.triggeredMilestones = state.triggeredMilestones || {};
+      state.triggeredMilestones[dateISO] = state.triggeredMilestones[dateISO] || {};
+      if (state.triggeredMilestones[dateISO][eventId]) return false;
+      state.triggeredMilestones[dateISO][eventId] = true;
+      S.saveState();
+    }
+
+    const picked = list[Math.floor(Math.random() * list.length)];
+    showMilestoneBanner(eventId, picked);
+    return true;
+  }
+
+  function checkDailyMilestones(dateISO = selectedDate) {
+    const state = S.getState();
+    const t = state.profile.targets;
+    const { totals } = S.getDayNutrition(dateISO);
+    const water = state.waterLogs[dateISO] || 0;
+    const hasSleep = Boolean(state.sleepLogs[dateISO] && Number(state.sleepLogs[dateISO].hours) > 0);
+    const hasMood = Boolean(state.moodLogs[dateISO] && state.moodLogs[dateISO].moodId);
+    const hasWorkout = state.workoutLogs.some((w) => w.date === dateISO);
+
+    const proHit = totals.p >= (t.protein || 100);
+    const watHit = water >= (t.waterMl || 2000);
+
+    // Check full complete day first if protein + water + (workout or sleep or check-in) are all done
+    if (proHit && watHit && (hasWorkout || hasSleep || hasMood)) {
+      if (triggerMilestone('complete_day', dateISO)) return;
+    }
+    if (proHit) {
+      if (triggerMilestone('protein_hit', dateISO)) return;
+    }
+    if (watHit) {
+      if (triggerMilestone('water_hit', dateISO)) return;
+    }
+
+    const activeMeds = state.medications.filter((m) => m.active !== false);
+    if (activeMeds.length > 0) {
+      const ml = state.medLogs[dateISO] || {};
+      if (activeMeds.every((m) => ml[m.id] && ml[m.id].status === 'taken')) {
+        triggerMilestone('meds_all_done', dateISO);
+      }
+    }
   }
 
   function openModal(title, html) {
@@ -360,6 +454,8 @@
     openModal,
     closeModal,
     toast,
+    triggerMilestone,
+    checkDailyMilestones,
     updateBadges,
     startRestTimer,
     stopRestTimer,

@@ -33,6 +33,7 @@
     }
     S.saveState();
     app.renderAll();
+    app.checkDailyMilestones(dateISO);
   }
 
   function render(container, app) {
@@ -324,6 +325,9 @@
         S.saveState();
         app.toast(`✦ Logged ${S.round1(hrs)}h fast!`);
         app.renderAll();
+        if (hrs >= cur.targetHours) {
+          app.triggerMilestone('fast_complete', app.getSelectedDate(), { force: true });
+        }
       });
     }
 

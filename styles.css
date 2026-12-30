@@ -1438,3 +1438,43 @@ body {
   font-weight: 800;
   font-size: 12.5px;
 }
+
+/* ==================== MILESTONE ONE-LINER CELEBRATION BANNER ==================== */
+.milestone-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--nav-h) + var(--safe-bottom) + 14px);
+  transform: translateX(-50%);
+  z-index: 85;
+  width: min(calc(100% - 24px), 460px);
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(16, 20, 48, 0.97), rgba(26, 20, 62, 0.97));
+  border: 1.5px solid var(--cyan);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 26px rgba(0, 212, 255, 0.34);
+  animation: sheetUp 0.24s ease-out;
+}
+
+@media (min-width: 920px) {
+  .milestone-toast {
+    bottom: 24px;
+    left: auto;
+    right: 24px;
+    transform: none;
+  }
+}
+
+.milestone-toast-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.milestone-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1.5px solid var(--gold);
+  flex-shrink: 0;
+}

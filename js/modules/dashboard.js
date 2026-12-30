@@ -106,6 +106,7 @@
               <span class="card-eyebrow" style="margin:0;">✦ Sensei · ${S.escapeHtml(toneName)}</span>
               <div class="flex-wrap">
                 <button type="button" class="btn btn-xs btn-outline-gold" id="dash-speak-quip" title="Play voiceline">🔊</button>
+                <button type="button" class="btn btn-xs btn-ghost" id="dash-save-quip" title="Save to One-Liners Vault">★ Save</button>
                 <button type="button" class="btn btn-xs btn-ghost" id="dash-next-quip" title="Generate a fresh line">${hasAI ? '↻ AI Line' : '↻ New Line'}</button>
                 <button type="button" class="btn btn-xs btn-outline-violet" id="dash-open-coach">Chat ✦</button>
               </div>
@@ -370,6 +371,11 @@
         global.SparkyModules.coach.speakText(senseiLine, e.currentTarget, app);
       }
     });
+    container.querySelector('#dash-save-quip').addEventListener('click', () => {
+      if (global.SparkyModules.coach && global.SparkyModules.coach.openSaveOneLinerModal) {
+        global.SparkyModules.coach.openSaveOneLinerModal(senseiLine, app);
+      }
+    });
     container.querySelector('#dash-next-quip').addEventListener('click', (e) => {
       if (global.SparkyModules.coach && global.SparkyModules.coach.generateFreshLine) {
         global.SparkyModules.coach.generateFreshLine(dateISO, app, e.currentTarget);
@@ -424,6 +430,7 @@
         S.saveState();
         app.toast(`💧 +${delta} ml logged (${st.waterLogs[dateISO]} ml total)`);
         app.renderAll();
+        app.checkDailyMilestones(dateISO);
       });
     });
 

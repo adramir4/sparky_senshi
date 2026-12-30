@@ -247,6 +247,7 @@
           app.closeModal();
           app.toast(`Logged ${item.name}!`);
           app.renderAll();
+          app.checkDailyMilestones(dateISO);
         });
         return;
       }
@@ -316,6 +317,7 @@
         app.closeModal();
         app.toast(`Logged ${item.name} (${Math.round(item.cal * f)} kcal)`);
         app.renderAll();
+        app.checkDailyMilestones(dateISO);
       });
     }
 
@@ -370,6 +372,7 @@
       app.closeModal();
       app.toast('Quick macros added!');
       app.renderAll();
+      app.checkDailyMilestones(dateISO);
     });
   }
 

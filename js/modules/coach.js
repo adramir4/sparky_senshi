@@ -82,6 +82,15 @@
     }
   }
 
+  function stripAudioTags(text) {
+    return String(text || '').replace(/\[[^\]]+\]\s*/g, '').trim();
+  }
+
+  function extractAudioTags(text) {
+    const matches = String(text || '').match(/\[([^\]]+)\]/g) || [];
+    return matches.map((m) => m.slice(1, -1).trim()).filter(Boolean);
+  }
+
   async function generateTTSBlob(rawText, overrideCfg = null) {
     const clean = String(rawText || '')
       .replace(/```[\s\S]*?```/g, '')
@@ -97,11 +106,15 @@
     const ttsModel = (cfg.ttsModel || (customVoiceId ? 'gemini-3.8-flash-tts' : 'gemini-3.1-flash-tts-preview')).trim();
     const voiceName = cfg.ttsVoice || 'Algieba';
     const styleCue = (cfg.ttsStyle || '').trim();
+    const hasInlineTags = /\[[^\]]+\]/.test(clean);
     const useCustom = Boolean(customVoiceId);
     const speechConfig = useCustom
       ? { voiceConfig: { voice: customVoiceId } }
       : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
-    const promptText = styleCue ? `${styleCue}: "${clean}"` : clean;
+    // Preserve [inline audio tags] cleanly for Gemini TTS; prepend global styleCue only when present
+    const promptText = styleCue
+      ? (hasInlineTags ? `${styleCue}\n${clean}` : `${styleCue}: "${clean}"`)
+      : clean;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
     const res = await fetch(url, {
       method: 'POST',
@@ -172,7 +185,7 @@
 
     if (!cfg.apiKey) {
       if (window.speechSynthesis) {
-        const utt = new SpeechSynthesisUtterance(clean);
+        const utt = new SpeechSynthesisUtterance(stripAudioTags(clean));
         utt.onend = () => stopSpeaking();
         utt.onerror = () => stopSpeaking();
         if (btnEl) { btnEl.textContent = '⏹'; btnEl.disabled = false; }
@@ -1280,8 +1293,8 @@
           </select>
         </div>
         <div class="field">
-          <label>One-Liner Text</label>
-          <textarea class="textarea" id="ol-txt" style="min-height:80px;" placeholder="Write a crisp spoken one-liner..." required>${S.escapeHtml(cleanPrefill)}</textarea>
+          <label>One-Liner Text (supports inline <code>[audio tags]</code> like <code>[low, breathy]</code>)</label>
+          <textarea class="textarea" id="ol-txt" style="min-height:80px;" placeholder="[warm, smiling] Clean session locked in." required>${S.escapeHtml(cleanPrefill)}</textarea>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -1373,12 +1386,15 @@
             ${filtered.map((item) => {
               const ev = events.find((e) => e.id === item.event) || { icon: '✦', label: item.event, color: 'cyan' };
               const cached = metaMap[item.id];
+              const tags = extractAudioTags(item.text);
+              const spokenDisplay = stripAudioTags(item.text);
               return `
                 <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px;">
                   <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
                     <div class="flex-wrap">
                       <span class="chip ${ev.color}">${ev.icon} ${S.escapeHtml(ev.label)}</span>
                       <span class="chip ${cached ? 'mint' : ''}">${cached ? `Cached ✓ (${Math.round(cached.size / 1024)} KB)` : 'Not Cached'}</span>
+                      ${tags.map((tg) => `<span class="chip violet mono" style="font-size:10.5px;">[${S.escapeHtml(tg)}]</span>`).join('')}
                     </div>
                     <div class="flex-wrap">
                       <button type="button" class="btn btn-xs btn-outline-gold" data-ol-play="${item.id}" title="${cached ? 'Play cached audio (0 tokens)' : 'Generate & cache audio'}">🔊 Play</button>
@@ -1387,7 +1403,7 @@
                       <button type="button" class="btn btn-xs btn-danger" data-ol-del="${item.id}">✕</button>
                     </div>
                   </div>
-                  <p class="sensei-speech" style="margin:0;">“${S.escapeHtml(item.text)}”</p>
+                  <p class="sensei-speech" style="margin:0;">“${S.escapeHtml(spokenDisplay)}”</p>
                 </div>
               `;
             }).join('')}

@@ -471,16 +471,30 @@
   ];
 
   const STARTER_ONE_LINERS = [
-    { id: 'ol_wk_1', event: 'workout_complete', text: 'Clean session locked in. That weekly boss just felt the shockwave.' },
-    { id: 'ol_wk_2', event: 'workout_complete', text: 'Every set finished with poise. Hydrate, refuel, and enjoy that glow.' },
-    { id: 'ol_boss_1', event: 'boss_defeated', text: 'Domain shattered. You made exorcising that weekly curse look effortless.' },
-    { id: 'ol_boss_2', event: 'boss_defeated', text: 'Zero HP left—pure starlight victory. Go claim your reward guilt-free.' },
-    { id: 'ol_day_1', event: 'complete_day', text: 'Full day cleared—fuel, hydration, and focus all aligned. Special Grade consistency.' },
-    { id: 'ol_pro_1', event: 'protein_hit', text: 'Protein target locked in. Recovery mode officially activated.' },
-    { id: 'ol_wat_1', event: 'water_hit', text: 'Hydration goal cleared. Crisp energy and clear focus from here on out.' },
-    { id: 'ol_fast_1', event: 'fast_complete', text: 'Fasting window completed right on schedule. Quiet discipline looks sharp on you.' },
-    { id: 'ol_med_1', event: 'meds_all_done', text: 'Every daily supplement checked off. The small routines always win.' },
-    { id: 'ol_hype_1', event: 'hype', text: 'Crown tall, shoulders relaxed—you are already the strongest in this room.' }
+    // ⚡ Workout Complete
+    { id: 'ol_v2_wk_1', event: 'workout_complete', text: "[bouncy, amused] Look at you—actually finished the set without negotiating with me. Good. Now don't waste the pump." },
+    { id: 'ol_v2_wk_2', event: 'workout_complete', text: "[low, breathy, close] Oh, you thought I wasn't watching that last rep? Cute. Clean form. Come claim your rest." },
+    // ⚔ Boss Defeated
+    { id: 'ol_v2_boss_1', event: 'boss_defeated', text: "[bright, teasing] Oh, that was the threat? Honestly, I expected more drama from you—and from them." },
+    { id: 'ol_v2_boss_2', event: 'boss_defeated', text: "[cold, controlled] Target's down. Don't celebrate yet; keep your guard up until the timer hits zero." },
+    // 🌟 Complete Day
+    { id: 'ol_v2_day_1', event: 'complete_day', text: "[warm mentor, smiling] Every box ticked, zero excuses. You're making this look dangerously easy." },
+    { id: 'ol_v2_day_2', event: 'complete_day', text: "[low, sensual, unhurried] Full sweep. You know how good it feels to earn the night—so actually enjoy it." },
+    // 🥩 Protein Goal Hit
+    { id: 'ol_v2_pro_1', event: 'protein_hit', text: "[cocky, inside-joke] Numbers don't lie, and neither did that scale. Tissue's got what it needs to rebuild." },
+    { id: 'ol_v2_pro_2', event: 'protein_hit', text: "[coach, grounded] Fuel's in. Now give your body a reason to use it." },
+    // 💧 Hydration Goal
+    { id: 'ol_v2_wat_1', event: 'water_hit', text: "[laid-back, teasing] Look who remembered to drink something besides spite. Keep that streak breathing." },
+    { id: 'ol_v2_wat_2', event: 'water_hit', text: "[quiet, close] Clear and steady. Good—stay sharp for me." },
+    // 🌙 Fast Completed
+    { id: 'ol_v2_fast_1', event: 'fast_complete', text: "[low, breathy, deadly serious] Discipline held through the quiet hours. That's the part nobody else sees." },
+    { id: 'ol_v2_fast_2', event: 'fast_complete', text: "[bright, amused] You survived the clock. Breakfast—or your next move—is yours." },
+    // 💊 All Meds Taken
+    { id: 'ol_v2_med_1', event: 'meds_all_done', text: "[warm, assured] Handled like a pro. No drama, no skipped steps." },
+    { id: 'ol_v2_med_2', event: 'meds_all_done', text: "[low, intimate] Good. Everything in its right place—now let's get back to work." },
+    // ✦ Anytime Hype
+    { id: 'ol_v2_hype_1', event: 'hype', text: "[whimsical, chaotic] Hey. Blink twice if you're stalling, or just move—I've got all evening." },
+    { id: 'ol_v2_hype_2', event: 'hype', text: "[cocky, mentor] You already know the answer; you just want to hear me say you can do it. Fine. Do it." }
   ];
 
   global.SPARKY_CATALOG = {

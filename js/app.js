@@ -72,7 +72,7 @@
               <button type="button" class="btn btn-xs btn-ghost" id="mt-close-btn" aria-label="Dismiss">✕</button>
             </div>
           </div>
-          <p class="sensei-speech" style="margin-top:5px;font-size:13px;">“${S.escapeHtml(lineObj.text)}”</p>
+          <p class="sensei-speech" style="margin-top:5px;font-size:13px;">“${S.escapeHtml(String(lineObj.text || '').replace(/\[[^\]]+\]\s*/g, '').trim())}”</p>
         </div>
       </div>
     `;

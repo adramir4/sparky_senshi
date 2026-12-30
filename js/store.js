@@ -127,6 +127,7 @@
       rewards: JSON.parse(JSON.stringify(CATALOG.STARTER_REWARDS)),
       redeemedRewards: [], // { id, name, cost, date }
       oneLiners: JSON.parse(JSON.stringify(CATALOG.STARTER_ONE_LINERS)),
+      oneLinersPackVersion: 2,
       oneLinerAutoPlay: true, // Auto-play cached IndexedDB audio (0 tokens) on milestones
       triggeredMilestones: {}, // { 'YYYY-MM-DD': { protein_hit: true, water_hit: true, ... } }
       // Nutrition
@@ -185,6 +186,13 @@
             it.name = 'Six-Eyes Mentor';
           }
         });
+      }
+      // Upgrade starter one-liners pack to v2 (16 inline-tagged voicelines) while preserving custom user lines
+      if ((merged.oneLinersPackVersion || 1) < 2) {
+        const legacyStarterRe = /^ol_(wk|boss|day|pro|wat|fast|med|hype)_\d+$/;
+        const userCustom = (merged.oneLiners || []).filter((l) => !legacyStarterRe.test(l.id));
+        merged.oneLiners = [...userCustom, ...JSON.parse(JSON.stringify(CATALOG.STARTER_ONE_LINERS))];
+        merged.oneLinersPackVersion = 2;
       }
       return merged;
     } catch (e) {

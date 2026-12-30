@@ -103,27 +103,47 @@
     if (!cfg.apiKey) throw new Error('Add your Gemini API key in ⚙ AI & Voice first.');
 
     const customVoiceId = (cfg.ttsCustomVoiceId || '').trim();
-    const ttsModel = (cfg.ttsModel || (customVoiceId ? 'gemini-3.8-flash-tts' : 'gemini-3.1-flash-tts-preview')).trim();
+    const ttsModel = (cfg.ttsModel || (customVoiceId ? 'gemini-3.8-flash-tts' : 'gemini-3.8-flash-tts')).trim();
     const voiceName = cfg.ttsVoice || 'Algieba';
-    const styleCue = (cfg.ttsStyle || '').trim();
-    const hasInlineTags = /\[[^\]]+\]/.test(clean);
+    const globalStyle = (cfg.ttsStyle || '').trim();
+    const inlineTags = extractAudioTags(clean);
+    const spokenOnly = stripAudioTags(clean);
     const useCustom = Boolean(customVoiceId);
+    const isLegacyPreview = /(?:2\.5|3\.1).*tts/i.test(ttsModel);
+
     const speechConfig = useCustom
       ? { voiceConfig: { voice: customVoiceId } }
       : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
-    // Preserve [inline audio tags] cleanly for Gemini TTS; prepend global styleCue only when present
-    const promptText = styleCue
-      ? (hasInlineTags ? `${styleCue}\n${clean}` : `${styleCue}: "${clean}"`)
-      : clean;
+
+    // Build part cleanly so style instructions are NEVER read out loud:
+    // - Gemini 3.8 TTS treats `text` strictly as verbatim transcript and reads `part.speechMetadata.style`
+    // - Legacy 2.5/3.1 preview TTS supports `[inline tags]` in text, without raw instruction text spoken aloud
+    const combinedStyle = [...inlineTags, globalStyle].filter(Boolean).join(', ');
+    let part;
+    if (isLegacyPreview) {
+      part = { text: clean };
+    } else {
+      part = { text: spokenOnly };
+      if (combinedStyle) {
+        part.speechMetadata = { style: combinedStyle };
+      }
+    }
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-    const res = await fetch(url, {
+    const makeRequest = (p) => fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        contents: [{ role: 'user', parts: [p] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig }
       })
     });
+
+    let res = await makeRequest(part);
+    // Graceful fallback if a specific model variant rejects speechMetadata
+    if (!res.ok && res.status === 400 && part.speechMetadata) {
+      res = await makeRequest({ text: spokenOnly });
+    }
     if (!res.ok) {
       const err = await res.text();
       throw new Error(`Gemini TTS ${res.status}: ${err.slice(0, 140)}`);
@@ -143,7 +163,7 @@
     } else {
       blob = new Blob([rawBytes], { type: mime });
     }
-    return { blob, voiceLabel: customVoiceId || voiceName, ttsModel, styleCue, clean };
+    return { blob, voiceLabel: customVoiceId || voiceName, ttsModel, styleCue: combinedStyle, clean };
   }
 
   async function playAudioUrl(audioUrl, btnEl, app) {

@@ -2,7 +2,7 @@
    Sparky Senshi — Offline-First Service Worker
    ========================================================================== */
 
-const CACHE_NAME = 'sparky-senshi-v1.2.1';
+const CACHE_NAME = 'sparky-senshi-v1.2.2';
 const STATIC_ASSETS = [
   './',
   './index.html',

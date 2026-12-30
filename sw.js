@@ -2,7 +2,7 @@
    Sparky Senshi — Offline-First Service Worker
    ========================================================================== */
 
-const CACHE_NAME = 'sparky-senshi-v1.1.3';
+const CACHE_NAME = 'sparky-senshi-v1.1.4';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -57,15 +57,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' || /\.(js|css)$/i.test(url.pathname)) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy));
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+          }
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(req).then((m) => m || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
     );
     return;
   }

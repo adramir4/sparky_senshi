@@ -13,6 +13,176 @@
   let sending = false;
   let lineSeed = 0;
 
+  // Gemini Native Audio / TTS state
+  const GEMINI_VOICES = [
+    { id: 'Algieba', label: 'Algieba · Smooth' },
+    { id: 'Enceladus', label: 'Enceladus · Breathy' },
+    { id: 'Charon', label: 'Charon · Deep & Composed' },
+    { id: 'Umbriel', label: 'Umbriel · Easygoing' },
+    { id: 'Fenrir', label: 'Fenrir · Bold' },
+    { id: 'Puck', label: 'Puck · Upbeat' },
+    { id: 'Algenib', label: 'Algenib · Gravelly' },
+    { id: 'Orus', label: 'Orus · Firm' },
+    { id: 'Aoede', label: 'Aoede · Breezy' },
+    { id: 'Kore', label: 'Kore · Crisp' }
+  ];
+  const audioCache = new Map(); // cacheKey -> objectURL
+  let activeAudio = null;
+  let activeSpeakBtn = null;
+
+  function base64ToUint8Array(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function pcmToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+    const header = new ArrayBuffer(44);
+    const view = new DataView(header);
+    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+    const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+    const blockAlign = numChannels * (bitsPerSample / 8);
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + pcmBytes.length, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, byteRate, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, bitsPerSample, true);
+    writeStr(36, 'data');
+    view.setUint32(40, pcmBytes.length, true);
+
+    return new Blob([header, pcmBytes], { type: 'audio/wav' });
+  }
+
+  function stopSpeaking() {
+    if (activeAudio) {
+      try { activeAudio.pause(); activeAudio.currentTime = 0; } catch (_) {}
+      activeAudio = null;
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    if (activeSpeakBtn) {
+      activeSpeakBtn.textContent = activeSpeakBtn.dataset.origLabel || '🔊';
+      activeSpeakBtn.disabled = false;
+      activeSpeakBtn = null;
+    }
+  }
+
+  async function speakText(rawText, btnEl, app, overrideCfg = null) {
+    const clean = String(rawText || '')
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/[*_`#]/g, '')
+      .replace(/[“”"]/g, '')
+      .trim();
+    if (!clean) return;
+
+    // Toggle stop if clicking the currently playing button
+    if (btnEl && activeSpeakBtn === btnEl && activeAudio) {
+      stopSpeaking();
+      return;
+    }
+    stopSpeaking();
+
+    const cfg = { ...S.getState().aiConfig, ...(overrideCfg || {}) };
+    if (btnEl) {
+      btnEl.dataset.origLabel = btnEl.dataset.origLabel || btnEl.textContent;
+      btnEl.textContent = '⏳';
+      btnEl.disabled = true;
+      activeSpeakBtn = btnEl;
+    }
+
+    // Fallback to browser SpeechSynthesis if no Gemini API key is configured
+    if (!cfg.apiKey) {
+      if (window.speechSynthesis) {
+        const utt = new SpeechSynthesisUtterance(clean);
+        utt.onend = () => stopSpeaking();
+        utt.onerror = () => stopSpeaking();
+        if (btnEl) { btnEl.textContent = '⏹'; btnEl.disabled = false; }
+        window.speechSynthesis.speak(utt);
+        app.toast('Using device voice (add Gemini API key in ⚙ AI Setup for Gemini Native Audio).');
+      } else {
+        stopSpeaking();
+        app.toast('Add your Gemini API key in ⚙ AI Setup to enable Gemini Native Audio.');
+      }
+      return;
+    }
+
+    const ttsModel = (cfg.ttsModel || 'gemini-3.1-flash-tts-preview').trim();
+    const voiceName = cfg.ttsVoice || 'Algieba';
+    const styleCue = (cfg.ttsStyle || '').trim();
+    const cacheKey = `${ttsModel}|${voiceName}|${styleCue}|${clean}`;
+
+    try {
+      let audioUrl = audioCache.get(cacheKey);
+      if (!audioUrl) {
+        const promptText = styleCue
+          ? `${styleCue}: "${clean}"`
+          : `Read aloud naturally: "${clean}"`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: promptText }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName }
+                }
+              }
+            }
+          })
+        });
+        if (!res.ok) {
+          const err = await res.text();
+          throw new Error(`Gemini TTS ${res.status}: ${err.slice(0, 140)}`);
+        }
+        const data = await res.json();
+        const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+        const audioPart = parts.find((p) => p.inlineData && p.inlineData.data);
+        if (!audioPart) throw new Error('No audio returned — check your TTS Model ID in ⚙ AI Setup.');
+
+        const mime = audioPart.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000';
+        const rawBytes = base64ToUint8Array(audioPart.inlineData.data);
+        let blob;
+        if (/pcm|l16/i.test(mime)) {
+          const rateMatch = mime.match(/rate=(\d+)/i);
+          const rate = rateMatch ? Number(rateMatch[1]) : 24000;
+          blob = pcmToWavBlob(rawBytes, rate, 1, 16);
+        } else {
+          blob = new Blob([rawBytes], { type: mime });
+        }
+        audioUrl = URL.createObjectURL(blob);
+        audioCache.set(cacheKey, audioUrl);
+      }
+
+      const audio = new Audio(audioUrl);
+      activeAudio = audio;
+      if (btnEl) {
+        btnEl.textContent = '⏹';
+        btnEl.disabled = false;
+      }
+      audio.onended = () => stopSpeaking();
+      audio.onerror = () => {
+        stopSpeaking();
+        app.toast('Could not play generated audio.');
+      };
+      await audio.play();
+    } catch (err) {
+      stopSpeaking();
+      app.toast(`⚠ ${err.message}`);
+    }
+  }
+
   function setSubTab(t) { subTab = t; }
 
   function getVoicePack(state) {
@@ -119,13 +289,15 @@
     const state = S.getState();
     const cfg = state.aiConfig;
     const tone = cfg.coachTone || 'velvet';
-    let persona = '';
-    if (tone === 'velvet') {
-      persona = 'You are the Sparky Senshi Sensei Coach—channeled in a sassy, playfully cocky, velvet-smooth, flirtatiously confident Satoru Gojo-inspired mentor voice ("Six Eyes don\'t miss a thing", teasing yet deeply supportive and empowering, calling the user "Senshi", "gorgeous", or "darling" naturally without overdoing it). Keep it tasteful, magnetic, zero-shame, and genuinely science-grounded.';
-    } else if (tone === 'tease') {
-      persona = 'You are the Sparky Senshi Coach—cheeky, sharp, playful, confident, and motivating with light banter and zero guilt.';
-    } else {
-      persona = 'You are Sparky Senshi AI Coach—calm, tactical, supportive, and science-grounded.';
+    let persona = (cfg.customPersona || '').trim();
+    if (!persona) {
+      if (tone === 'velvet') {
+        persona = 'You are the Sparky Senshi Coach—confident, charismatic, composed, and supportive with a sharp Limitless Senshi presence. Keep replies concise, motivating, zero-shame, and genuinely science-grounded.';
+      } else if (tone === 'tease') {
+        persona = 'You are the Sparky Senshi Coach—sharp, playful, confident, and motivating with light banter and zero guilt.';
+      } else {
+        persona = 'You are Sparky Senshi AI Coach—calm, tactical, supportive, and science-grounded.';
+      }
     }
 
     return [
@@ -141,15 +313,24 @@
     const cfg = state.aiConfig;
     const systemPrompt = buildSystemPrompt(dateISO);
 
+    // Include recent multi-turn chat history (last 8 messages before the current prompt)
+    const prior = (state.chatHistory || []).slice(-9, -1);
+
     if (cfg.provider === 'gemini') {
-      const model = cfg.model || 'gemini-2.5-flash';
+      const model = cfg.model || 'gemini-3.8-flash';
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+      const contents = prior.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.text }]
+      }));
+      contents.push({ role: 'user', parts: [{ text: prompt }] });
+
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: prompt }] }]
+          contents
         })
       });
       if (!res.ok) {
@@ -167,15 +348,18 @@
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
 
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      ...prior.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.text })),
+      { role: 'user', content: prompt }
+    ];
+
     const res = await fetch(endpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         model: cfg.model || (cfg.provider === 'openai' ? 'gpt-4o-mini' : 'llama3.2'),
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: prompt }
-        ]
+        messages
       })
     });
     if (!res.ok) {
@@ -236,8 +420,9 @@
             <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
               <span class="chip cyan">✦ ${S.escapeHtml(v.badge)}</span>
               <div class="flex-wrap">
-                <button type="button" class="btn btn-xs btn-outline-cyan" id="sensei-next-line">Tease / Hype Me ✦</button>
-                <button type="button" class="btn btn-xs btn-outline-violet" id="ai-cfg-btn">⚙ AI Setup</button>
+                <button type="button" class="btn btn-xs btn-outline-gold" id="sensei-speak-line" title="Play voiceline with Gemini Native Audio">🔊 Speak</button>
+                <button type="button" class="btn btn-xs btn-outline-cyan" id="sensei-next-line">New Line ✦</button>
+                <button type="button" class="btn btn-xs btn-outline-violet" id="ai-cfg-btn">⚙ AI &amp; Voice</button>
               </div>
             </div>
             <p class="sensei-speech">${S.escapeHtml(speechLine)}</p>
@@ -286,7 +471,7 @@
         </div>
 
         <div class="flex-wrap mb-12">
-          <button type="button" class="btn btn-xs btn-outline-cyan" data-quick-prompt="Analyze my macros today and tease me into eating a high-protein dinner that fits my remaining calories.">Sassy Dinner Idea</button>
+          <button type="button" class="btn btn-xs btn-outline-cyan" data-quick-prompt="Analyze my macros today and suggest a high-protein dinner that fits my remaining calories.">Dinner Idea</button>
           <button type="button" class="btn btn-xs btn-outline-violet" data-quick-prompt="Hype me up and build a sleek 25-minute workout to wreck this week's boss.">Boss-Crushing Workout</button>
           <button type="button" class="btn btn-xs btn-outline-gold" data-quick-prompt="I just ate a salmon avocado poke bowl with brown rice and edamame. Estimate macros and give me a meal_json block to log it.">Estimate &amp; Log Meal</button>
         </div>
@@ -294,11 +479,14 @@
         <div class="chat-stream mb-12" id="ai-chat-stream">
           ${state.chatHistory.length ? state.chatHistory.map((msg, idx) => {
             const cleanText = S.escapeHtml(msg.text.replace(/```meal_json[\s\S]*?```/gi, '').trim());
-            return `<div class="chat-bubble ${msg.role}"><div class="chat-text">${cleanText}</div>${msg.mealProposal ? `<div class="list-item mt-8" style="background:rgba(0,212,255,0.1);border-color:var(--border-cyan);"><div class="list-item-main"><p class="list-item-title">${S.escapeHtml(msg.mealProposal.name)}</p><p class="list-item-sub">${Math.round(msg.mealProposal.cal)} kcal · P ${msg.mealProposal.p || 0}g · C ${msg.mealProposal.c || 0}g · F ${msg.mealProposal.f || 0}g</p></div><button type="button" class="btn btn-xs btn-primary" data-log-proposal="${idx}">+ Log Meal</button></div>` : ''}</div>`;
+            const speakBtn = msg.role === 'assistant'
+              ? `<div style="display:flex;justify-content:flex-end;margin-top:6px;"><button type="button" class="btn btn-xs btn-ghost" data-speak-msg="${idx}" title="Play voice">🔊</button></div>`
+              : '';
+            return `<div class="chat-bubble ${msg.role}"><div class="chat-text">${cleanText}</div>${msg.mealProposal ? `<div class="list-item mt-8" style="background:rgba(0,212,255,0.1);border-color:var(--border-cyan);"><div class="list-item-main"><p class="list-item-title">${S.escapeHtml(msg.mealProposal.name)}</p><p class="list-item-sub">${Math.round(msg.mealProposal.cal)} kcal · P ${msg.mealProposal.p || 0}g · C ${msg.mealProposal.c || 0}g · F ${msg.mealProposal.f || 0}g</p></div><button type="button" class="btn btn-xs btn-primary" data-log-proposal="${idx}">+ Log Meal</button></div>` : ''}${speakBtn}</div>`;
           }).join('') : `
             <div class="empty-state">
               ${S.escapeHtml(v.greeting)}<br/>
-              <span class="small dim">Type ingredients offline (e.g. "2 eggs, 150g cooked rice") to 1-click log, or add a free Gemini API key in ⚙ AI Setup for live sassy coaching.</span>
+              <span class="small dim">Type ingredients offline (e.g. "2 eggs, 150g cooked rice") to 1-click log, or add a Gemini API key in ⚙ AI Setup for live coaching.</span>
             </div>
           `}
         </div>
@@ -313,9 +501,21 @@
     const stream = mount.querySelector('#ai-chat-stream');
     stream.scrollTop = stream.scrollHeight;
 
+    mount.querySelector('#sensei-speak-line').addEventListener('click', (e) => {
+      speakText(speechLine, e.currentTarget, app);
+    });
+
     mount.querySelector('#sensei-next-line').addEventListener('click', () => {
+      stopSpeaking();
       lineSeed++;
       renderSenseiTab(mount, app);
+    });
+
+    mount.querySelectorAll('[data-speak-msg]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const msg = S.getState().chatHistory[Number(b.dataset.speakMsg)];
+        if (msg) speakText(msg.text, b, app);
+      });
     });
 
     mount.querySelectorAll('[data-tone]').forEach((b) => {
@@ -460,9 +660,12 @@
           </div>
         </div>
 
-        <p class="mentor-quote" style="margin-top:0;margin-bottom:10px;">
-          ${defeated ? S.escapeHtml(boss.defeatLine) : `${S.escapeHtml(boss.taunt)}<br/><span style="color:var(--cyan);font-style:normal;font-weight:700;">Sensei:</span> ${S.escapeHtml(boss.senseiQuip)}`}
-        </p>
+        <div class="flex-between" style="align-items:flex-start;gap:10px;margin-bottom:10px;">
+          <p class="mentor-quote" style="margin:0;flex:1;">
+            ${defeated ? S.escapeHtml(boss.defeatLine) : `${S.escapeHtml(boss.taunt)}<br/><span style="color:var(--cyan);font-style:normal;font-weight:700;">Sensei:</span> ${S.escapeHtml(boss.senseiQuip)}`}
+          </p>
+          <button type="button" class="btn btn-xs btn-outline-gold" id="boss-speak-btn" title="Play Sensei line">🔊</button>
+        </div>
 
         ${defeated && !claimed ? `
           <button type="button" class="btn btn-gold btn-block" id="boss-claim-btn">✦ Unleash Hollow Purple Finisher (+¥${boss.rewardYen})</button>
@@ -547,6 +750,13 @@
 
     const claimBtn = mount.querySelector('#boss-claim-btn');
     if (claimBtn) claimBtn.addEventListener('click', () => claimBossReward(dateISO, app));
+
+    const bossSpeakBtn = mount.querySelector('#boss-speak-btn');
+    if (bossSpeakBtn) {
+      bossSpeakBtn.addEventListener('click', () => {
+        speakText(defeated ? boss.defeatLine : boss.senseiQuip, bossSpeakBtn, app);
+      });
+    }
 
     mount.querySelectorAll('[data-pick-boss]').forEach((card) => {
       card.addEventListener('click', () => {
@@ -698,7 +908,7 @@
     app.openModal('Add Character Inspiration & Reminder', `
       <form id="inspo-form">
         <div class="field-row">
-          <div class="field"><label>Character / Muse Name</label><input class="input" id="in-name" placeholder="e.g. Satoru Gojo / Sailor Mars / Maki" required /></div>
+          <div class="field"><label>Character / Muse Name</label><input class="input" id="in-name" placeholder="e.g. Character or Aesthetic Muse" required /></div>
           <div class="field"><label>Vibe / Archetype</label><input class="input" id="in-arch" placeholder="e.g. Effortless Power · Posture" /></div>
         </div>
         <div class="field">
@@ -763,36 +973,86 @@
     });
   }
 
-  /* ==================== AI PROVIDER CONFIG MODAL ==================== */
+  /* ==================== AI & GEMINI NATIVE VOICE CONFIG MODAL ==================== */
   function openAIConfigModal(app) {
     const cfg = S.getState().aiConfig;
-    app.openModal('AI Coach Provider Settings', `
+    app.openModal('AI Coach & Gemini Native Voice', `
       <form id="aicfg-form">
-        <div class="field">
-          <label>Provider</label>
-          <select class="select" id="ac-prov">
-            <option value="gemini" ${cfg.provider === 'gemini' ? 'selected' : ''}>Google Gemini API</option>
-            <option value="openai" ${cfg.provider === 'openai' ? 'selected' : ''}>OpenAI API</option>
-            <option value="custom" ${cfg.provider === 'custom' ? 'selected' : ''}>Local Ollama / OpenAI-Compatible</option>
-          </select>
+        <div class="card-eyebrow mb-8">Chat Model</div>
+        <div class="field-row">
+          <div class="field">
+            <label>Provider</label>
+            <select class="select" id="ac-prov">
+              <option value="gemini" ${cfg.provider === 'gemini' ? 'selected' : ''}>Google Gemini API</option>
+              <option value="openai" ${cfg.provider === 'openai' ? 'selected' : ''}>OpenAI API</option>
+              <option value="custom" ${cfg.provider === 'custom' ? 'selected' : ''}>Local Ollama / Compatible</option>
+            </select>
+          </div>
+          <div class="field"><label>Chat Model Name</label><input class="input" id="ac-model" value="${S.escapeHtml(cfg.model)}" placeholder="gemini-3.8-flash" /></div>
         </div>
-        <div class="field"><label>Model Name</label><input class="input" id="ac-model" value="${S.escapeHtml(cfg.model)}" placeholder="gemini-2.5-flash / gpt-4o-mini / llama3.2" /></div>
-        <div class="field"><label>API Key (stored locally in browser only)</label><input type="password" class="input" id="ac-key" value="${S.escapeHtml(cfg.apiKey)}" placeholder="Leave blank for local Ollama" /></div>
-        <div class="field"><label>Custom Endpoint (only for Local/Compatible)</label><input class="input" id="ac-url" value="${S.escapeHtml(cfg.customEndpoint)}" /></div>
+        <div class="field"><label>API Key (saved locally in browser only)</label><input type="password" class="input" id="ac-key" value="${S.escapeHtml(cfg.apiKey)}" placeholder="AIza..." /></div>
+        <div class="field">
+          <label>Private Coach Persona / Instructions (local-only, overrides default)</label>
+          <textarea class="textarea" id="ac-persona" style="min-height:76px;" placeholder="Optional: describe exact tone, catchphrases, or few-shot examples. Saved only on this device.">${S.escapeHtml(cfg.customPersona || '')}</textarea>
+        </div>
+
+        <div class="divider"></div>
+        <div class="card-eyebrow gold mb-8">🔊 Gemini Native Audio / TTS (Uses Your Same Gemini Key)</div>
+        <div class="field-row">
+          <div class="field">
+            <label>Prebuilt Voice</label>
+            <select class="select" id="ac-tts-voice">
+              ${GEMINI_VOICES.map((v) => `<option value="${v.id}" ${(cfg.ttsVoice || 'Algieba') === v.id ? 'selected' : ''}>${v.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>TTS Model ID</label>
+            <input class="input" id="ac-tts-model" value="${S.escapeHtml(cfg.ttsModel || 'gemini-3.1-flash-tts-preview')}" placeholder="gemini-3.1-flash-tts-preview" />
+          </div>
+        </div>
+        <div class="flex-wrap mb-8">
+          <button type="button" class="btn btn-xs btn-outline-cyan" data-tts-preset="gemini-3.1-flash-tts-preview">3.1-flash-tts-preview</button>
+          <button type="button" class="btn btn-xs btn-outline-violet" data-tts-preset="gemini-3.8-flash-tts">3.8-flash-tts</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-tts-preset="gemini-2.5-flash-preview-tts">2.5-flash-preview-tts</button>
+          <button type="button" class="btn btn-xs btn-outline-gold" id="ac-test-voice-btn">🔊 Test Voice</button>
+        </div>
+        <div class="field">
+          <label>Private Voice Delivery Style (optional, local-only)</label>
+          <input class="input" id="ac-tts-style" value="${S.escapeHtml(cfg.ttsStyle || '')}" placeholder="e.g. Speak smoothly, calmly, and playfully confident" />
+        </div>
+
+        <div class="divider"></div>
+        <div class="field"><label>Custom Endpoint (only if Provider = Local/Compatible)</label><input class="input" id="ac-url" value="${S.escapeHtml(cfg.customEndpoint)}" /></div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
             <input type="checkbox" id="ac-ctx" ${cfg.shareContext ? 'checked' : ''} />
             Share today's macro, boss, workout &amp; sleep summary with AI prompts
           </label>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Save AI Settings</button>
+        <button type="submit" class="btn btn-primary btn-block">Save AI &amp; Voice Settings</button>
       </form>
     `);
     document.getElementById('ac-prov').addEventListener('change', (e) => {
       const m = document.getElementById('ac-model');
-      if (e.target.value === 'gemini') m.value = 'gemini-2.5-flash';
+      if (e.target.value === 'gemini') m.value = 'gemini-3.8-flash';
       else if (e.target.value === 'openai') m.value = 'gpt-4o-mini';
       else m.value = 'llama3.2';
+    });
+    document.querySelectorAll('[data-tts-preset]').forEach((b) => {
+      b.addEventListener('click', () => { document.getElementById('ac-tts-model').value = b.dataset.ttsPreset; });
+    });
+    document.getElementById('ac-test-voice-btn').addEventListener('click', (e) => {
+      speakText(
+        'Relax—you are already the strongest in this room. Hit your protein and stay hydrated.',
+        e.currentTarget,
+        app,
+        {
+          apiKey: document.getElementById('ac-key').value.trim(),
+          ttsModel: document.getElementById('ac-tts-model').value.trim(),
+          ttsVoice: document.getElementById('ac-tts-voice').value,
+          ttsStyle: document.getElementById('ac-tts-style').value.trim()
+        }
+      );
     });
     document.getElementById('aicfg-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -802,12 +1062,16 @@
         provider: document.getElementById('ac-prov').value,
         model: document.getElementById('ac-model').value.trim(),
         apiKey: document.getElementById('ac-key').value.trim(),
+        customPersona: document.getElementById('ac-persona').value.trim(),
+        ttsVoice: document.getElementById('ac-tts-voice').value,
+        ttsModel: document.getElementById('ac-tts-model').value.trim() || 'gemini-3.1-flash-tts-preview',
+        ttsStyle: document.getElementById('ac-tts-style').value.trim(),
         customEndpoint: document.getElementById('ac-url').value.trim(),
         shareContext: document.getElementById('ac-ctx').checked
       };
       S.saveState();
       app.closeModal();
-      app.toast('✦ AI Coach settings saved!');
+      app.toast('✦ AI & Gemini Voice settings saved!');
       app.renderAll();
     });
   }
@@ -818,6 +1082,8 @@
     setSubTab,
     openAIConfigModal,
     getContextualSenseiLine,
-    claimBossReward
+    claimBossReward,
+    speakText,
+    stopSpeaking
   };
 })(window);

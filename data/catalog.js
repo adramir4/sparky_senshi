@@ -292,8 +292,8 @@
   const SENSEI_VOICES = {
     velvet: {
       id: 'velvet',
-      name: 'Velvet Limitless (Sassy / Sensual)',
-      badge: 'Six Eyes · Sassy & Smooth',
+      name: 'Limitless',
+      badge: 'Six Eyes · Limitless',
       greeting: '“Miss me? Good. Let’s see how devastatingly good we’re making you feel today.”',
       general: [
         '“Relax, gorgeous—you’re already the strongest thing in this room. Let’s just make the silhouette impossible to ignore.”',
@@ -313,7 +313,7 @@
     },
     tease: {
       id: 'tease',
-      name: 'Playful Tease',
+      name: 'Playful',
       badge: 'Cheeky & Confident',
       greeting: '“Alright, prodigy—show me what we’re working with today.”',
       general: [
@@ -394,7 +394,7 @@
   const STARTER_INSPIRATIONS = [
     {
       id: 'inspo_sensei',
-      name: 'Six-Eyes Mentor (Gojo Vibe)',
+      name: 'Six-Eyes Mentor',
       archetype: 'Effortless Confidence · Limitless',
       image: 'assets/coach-sensei.jpg',
       reminder: 'Move like you’re already the strongest in the room—calm breath, sharp focus, zero rushing.',

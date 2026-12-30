@@ -98,7 +98,7 @@
         </div>
       ` : ''}
 
-      <!-- SENSEI WHISPER BANNER (SASSY / SENSUAL GOJO-INSPIRED COACH) -->
+      <!-- SENSEI COACH BANNER -->
       <div class="card card-hero" style="padding:14px 16px;">
         <div class="sensei-banner">
           <img src="assets/coach-sensei.jpg" alt="Sensei Coach" class="sensei-avatar" />
@@ -106,6 +106,7 @@
             <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
               <span class="card-eyebrow" style="margin:0;">✦ Sensei · ${S.escapeHtml(toneName)}</span>
               <div class="flex-wrap">
+                <button type="button" class="btn btn-xs btn-outline-gold" id="dash-speak-quip" title="Play voiceline">🔊</button>
                 <button type="button" class="btn btn-xs btn-ghost" id="dash-next-quip" title="Fresh Sensei line">↻ New Line</button>
                 <button type="button" class="btn btn-xs btn-outline-violet" id="dash-open-coach">Chat ✦</button>
               </div>
@@ -365,7 +366,15 @@
       });
     }
 
+    container.querySelector('#dash-speak-quip').addEventListener('click', (e) => {
+      if (global.SparkyModules.coach && global.SparkyModules.coach.speakText) {
+        global.SparkyModules.coach.speakText(senseiLine, e.currentTarget, app);
+      }
+    });
     container.querySelector('#dash-next-quip').addEventListener('click', () => {
+      if (global.SparkyModules.coach && global.SparkyModules.coach.stopSpeaking) {
+        global.SparkyModules.coach.stopSpeaking();
+      }
       dashQuipSeed++;
       render(container, app);
     });

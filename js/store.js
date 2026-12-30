@@ -109,10 +109,14 @@
       aiConfig: {
         provider: 'gemini', // 'gemini' | 'openai' | 'custom'
         apiKey: '',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
         customEndpoint: 'http://localhost:11434/v1/chat/completions',
         shareContext: true,
-        coachTone: 'velvet' // 'velvet' | 'tease' | 'calm'
+        coachTone: 'velvet', // 'velvet' | 'tease' | 'calm'
+        customPersona: '',   // Private localStorage-only custom coach instructions
+        ttsModel: 'gemini-3.1-flash-tts-preview',
+        ttsVoice: 'Algieba',
+        ttsStyle: ''         // Private localStorage-only voice delivery direction
       },
       // Boss Domain, Character Inspirations & Reward Shop
       yen: 150,
@@ -161,7 +165,7 @@
       if (!raw) return createInitialState();
       const parsed = JSON.parse(raw);
       const base = createInitialState();
-      return {
+      const merged = {
         ...base,
         ...parsed,
         profile: {
@@ -171,6 +175,14 @@
         },
         aiConfig: { ...base.aiConfig, ...(parsed.aiConfig || {}) }
       };
+      if (Array.isArray(merged.inspirations)) {
+        merged.inspirations.forEach((it) => {
+          if (it.id === 'inspo_sensei' && String(it.name || '').startsWith('Six-Eyes Mentor (')) {
+            it.name = 'Six-Eyes Mentor';
+          }
+        });
+      }
+      return merged;
     } catch (e) {
       console.warn('Failed to load state, resetting to defaults:', e);
       return createInitialState();

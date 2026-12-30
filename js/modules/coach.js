@@ -115,17 +115,27 @@
       return;
     }
 
-    const ttsModel = (cfg.ttsModel || 'gemini-3.1-flash-tts-preview').trim();
+    const customVoiceId = (cfg.ttsCustomVoiceId || '').trim();
+    const ttsModel = (cfg.ttsModel || (customVoiceId ? 'gemini-3.8-flash-tts' : 'gemini-3.1-flash-tts-preview')).trim();
     const voiceName = cfg.ttsVoice || 'Algieba';
     const styleCue = (cfg.ttsStyle || '').trim();
-    const cacheKey = `${ttsModel}|${voiceName}|${styleCue}|${clean}`;
+    const cacheKey = `${ttsModel}|${customVoiceId || voiceName}|${styleCue}|${clean}`;
 
     try {
       let audioUrl = audioCache.get(cacheKey);
       if (!audioUrl) {
-        const promptText = styleCue
+        const useCustom = Boolean(customVoiceId);
+        const speechConfig = useCustom
+          ? {
+              voiceConfig: { voice: customVoiceId },
+              ...(styleCue ? { style: styleCue } : {})
+            }
+          : {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName } }
+            };
+        const promptText = (!useCustom && styleCue)
           ? `${styleCue}: "${clean}"`
-          : `Read aloud naturally: "${clean}"`;
+          : clean;
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
         const res = await fetch(url, {
           method: 'POST',
@@ -134,11 +144,7 @@
             contents: [{ role: 'user', parts: [{ text: promptText }] }],
             generationConfig: {
               responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName }
-                }
-              }
+              speechConfig
             }
           })
         });
@@ -998,27 +1004,35 @@
 
         <div class="divider"></div>
         <div class="card-eyebrow gold mb-8">🔊 Gemini Native Audio / TTS (Uses Your Same Gemini Key)</div>
+        <div class="field">
+          <label>Custom Saved Voice ID (<code>voice_...</code> or <code>voicekey_...</code> — local-only)</label>
+          <div class="flex-between" style="gap:8px;">
+            <input class="input mono" id="ac-tts-custom" value="${S.escapeHtml(cfg.ttsCustomVoiceId || '')}" placeholder="Paste voice_... or leave blank for prebuilt voice" />
+            <button type="button" class="btn btn-sm btn-outline-cyan" id="ac-fetch-voices-btn" style="flex-shrink:0;">Fetch Saved</button>
+          </div>
+          <div id="ac-saved-voices-list" class="flex-wrap mt-8 hidden"></div>
+        </div>
         <div class="field-row">
           <div class="field">
-            <label>Prebuilt Voice</label>
+            <label>Prebuilt Voice (used when Custom ID is blank)</label>
             <select class="select" id="ac-tts-voice">
               ${GEMINI_VOICES.map((v) => `<option value="${v.id}" ${(cfg.ttsVoice || 'Algieba') === v.id ? 'selected' : ''}>${v.label}</option>`).join('')}
             </select>
           </div>
           <div class="field">
             <label>TTS Model ID</label>
-            <input class="input" id="ac-tts-model" value="${S.escapeHtml(cfg.ttsModel || 'gemini-3.1-flash-tts-preview')}" placeholder="gemini-3.1-flash-tts-preview" />
+            <input class="input" id="ac-tts-model" value="${S.escapeHtml(cfg.ttsModel || 'gemini-3.8-flash-tts')}" placeholder="gemini-3.8-flash-tts" />
           </div>
         </div>
         <div class="flex-wrap mb-8">
-          <button type="button" class="btn btn-xs btn-outline-cyan" data-tts-preset="gemini-3.1-flash-tts-preview">3.1-flash-tts-preview</button>
-          <button type="button" class="btn btn-xs btn-outline-violet" data-tts-preset="gemini-3.8-flash-tts">3.8-flash-tts</button>
+          <button type="button" class="btn btn-xs btn-outline-cyan" data-tts-preset="gemini-3.8-flash-tts">3.8-flash-tts</button>
+          <button type="button" class="btn btn-xs btn-outline-violet" data-tts-preset="gemini-3.1-flash-tts-preview">3.1-flash-tts-preview</button>
           <button type="button" class="btn btn-xs btn-ghost" data-tts-preset="gemini-2.5-flash-preview-tts">2.5-flash-preview-tts</button>
           <button type="button" class="btn btn-xs btn-outline-gold" id="ac-test-voice-btn">🔊 Test Voice</button>
         </div>
         <div class="field">
           <label>Private Voice Delivery Style (optional, local-only)</label>
-          <input class="input" id="ac-tts-style" value="${S.escapeHtml(cfg.ttsStyle || '')}" placeholder="e.g. Speak smoothly, calmly, and playfully confident" />
+          <input class="input" id="ac-tts-style" value="${S.escapeHtml(cfg.ttsStyle || '')}" placeholder="e.g. smooth, calm, playfully confident" />
         </div>
 
         <div class="divider"></div>
@@ -1041,6 +1055,40 @@
     document.querySelectorAll('[data-tts-preset]').forEach((b) => {
       b.addEventListener('click', () => { document.getElementById('ac-tts-model').value = b.dataset.ttsPreset; });
     });
+    document.getElementById('ac-fetch-voices-btn').addEventListener('click', async (e) => {
+      const key = document.getElementById('ac-key').value.trim();
+      const listEl = document.getElementById('ac-saved-voices-list');
+      if (!key) { app.toast('Enter your Gemini API key above first.'); return; }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = '...';
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/voices?key=${encodeURIComponent(key)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const custom = (data.voices || []).filter((v) => v.type === 'prompted' || v.type === 'replicated' || String(v.id || '').startsWith('voice_'));
+        listEl.classList.remove('hidden');
+        if (!custom.length) {
+          listEl.innerHTML = `<span class="small muted">No stored custom voices found on this API key yet (save with store=true in AI Studio).</span>`;
+        } else {
+          listEl.innerHTML = custom.map((v) => `
+            <button type="button" class="btn btn-xs btn-outline-gold" data-use-saved-voice="${S.escapeHtml(v.id)}">${S.escapeHtml(v.display_name || v.displayName || v.id)}</button>
+          `).join('');
+          listEl.querySelectorAll('[data-use-saved-voice]').forEach((vb) => {
+            vb.addEventListener('click', () => {
+              document.getElementById('ac-tts-custom').value = vb.dataset.useSavedVoice;
+              document.getElementById('ac-tts-model').value = 'gemini-3.8-flash-tts';
+              app.toast(`Selected saved voice: ${vb.textContent}`);
+            });
+          });
+        }
+      } catch (err) {
+        app.toast(`⚠ Could not fetch saved voices: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Fetch Saved';
+      }
+    });
     document.getElementById('ac-test-voice-btn').addEventListener('click', (e) => {
       speakText(
         'Relax—you are already the strongest in this room. Hit your protein and stay hydrated.',
@@ -1050,6 +1098,7 @@
           apiKey: document.getElementById('ac-key').value.trim(),
           ttsModel: document.getElementById('ac-tts-model').value.trim(),
           ttsVoice: document.getElementById('ac-tts-voice').value,
+          ttsCustomVoiceId: document.getElementById('ac-tts-custom').value.trim(),
           ttsStyle: document.getElementById('ac-tts-style').value.trim()
         }
       );
@@ -1064,7 +1113,8 @@
         apiKey: document.getElementById('ac-key').value.trim(),
         customPersona: document.getElementById('ac-persona').value.trim(),
         ttsVoice: document.getElementById('ac-tts-voice').value,
-        ttsModel: document.getElementById('ac-tts-model').value.trim() || 'gemini-3.1-flash-tts-preview',
+        ttsCustomVoiceId: document.getElementById('ac-tts-custom').value.trim(),
+        ttsModel: document.getElementById('ac-tts-model').value.trim() || 'gemini-3.8-flash-tts',
         ttsStyle: document.getElementById('ac-tts-style').value.trim(),
         customEndpoint: document.getElementById('ac-url').value.trim(),
         shareContext: document.getElementById('ac-ctx').checked

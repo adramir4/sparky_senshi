@@ -114,8 +114,9 @@
         shareContext: true,
         coachTone: 'velvet', // 'velvet' | 'tease' | 'calm'
         customPersona: '',   // Private localStorage-only custom coach instructions
-        ttsModel: 'gemini-3.1-flash-tts-preview',
+        ttsModel: 'gemini-3.8-flash-tts',
         ttsVoice: 'Algieba',
+        ttsCustomVoiceId: '', // Private localStorage-only Gemini custom voice_... or voicekey_...
         ttsStyle: ''         // Private localStorage-only voice delivery direction
       },
       // Boss Domain, Character Inspirations & Reward Shop
